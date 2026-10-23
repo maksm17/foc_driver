@@ -2752,8 +2752,8 @@
 		(uuid "65fbacda-a914-4040-891b-89b07c0d1cc7")
 	)
 	(no_connect
-		(at 161.29 101.6)
-		(uuid "f16ea991-4d7b-4cba-95dc-d71bd2b0019e")
+		(at 125.73 119.38)
+		(uuid "e3d78054-4d37-4e4d-aa0e-209c3e092115")
 	)
 	(no_connect
 		(at 161.29 81.28)
@@ -2875,16 +2875,6 @@
 	)
 	(wire
 		(pts
-			(xy 121.92 119.38) (xy 125.73 119.38)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "18333b1e-7aeb-43f3-970e-575aba5ec877")
-	)
-	(wire
-		(pts
 			(xy 179.07 41.91) (xy 189.23 41.91)
 		)
 		(stroke
@@ -2992,6 +2982,16 @@
 			(type default)
 		)
 		(uuid "3a3470ba-d0f1-46bc-8c4e-db3af5bd75fd")
+	)
+	(wire
+		(pts
+			(xy 161.29 101.6) (xy 163.83 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3d6f341f-e79d-48b5-a89d-323b8459b7b8")
 	)
 	(wire
 		(pts
@@ -3793,7 +3793,7 @@
 		)
 		(uuid "b948ed62-b450-4b50-93da-f7571767d061")
 	)
-	(global_label "DRV_CS"
+	(global_label "DRV_NFAULT"
 		(shape input)
 		(at 121.92 106.68 180)
 		(fields_autoplaced yes)
@@ -3805,7 +3805,7 @@
 		)
 		(uuid "0b8ecedf-2772-40b1-b6e3-9ab07b08f1a0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 111.8591 106.68 0)
+			(at 107.5047 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3865,7 +3865,7 @@
 			)
 		)
 	)
-	(global_label "PWM_CH"
+	(global_label "PWM_AH"
 		(shape input)
 		(at 163.83 88.9 0)
 		(fields_autoplaced yes)
@@ -3877,7 +3877,7 @@
 		)
 		(uuid "2aa5bdeb-f7dd-4a0f-bb6b-f496f7279950")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 174.5561 88.9 0)
+			(at 174.3747 88.9 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4129,7 +4129,7 @@
 			)
 		)
 	)
-	(global_label "PWM_AH"
+	(global_label "PWM_CH"
 		(shape input)
 		(at 163.83 83.82 0)
 		(fields_autoplaced yes)
@@ -4141,7 +4141,7 @@
 		)
 		(uuid "7c36e710-2c5f-43c5-ba07-cb1291087fec")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 174.3747 83.82 0)
+			(at 174.5561 83.82 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4153,7 +4153,7 @@
 			)
 		)
 	)
-	(global_label "PWM_AL"
+	(global_label "PWM_CL"
 		(shape input)
 		(at 121.92 124.46 180)
 		(fields_autoplaced yes)
@@ -4165,7 +4165,7 @@
 		)
 		(uuid "8c77ea48-8fa7-45c3-b221-6b8c4a5fb5f0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 111.6777 124.46 0)
+			(at 111.4963 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4249,6 +4249,30 @@
 			)
 		)
 	)
+	(global_label "DRV_CS"
+		(shape input)
+		(at 163.83 101.6 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a51c8bd2-b729-4125-8b7c-90de8477fe6b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 173.8909 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "SPI_SCK"
 		(shape input)
 		(at 121.92 99.06 180)
@@ -4321,30 +4345,6 @@
 			)
 		)
 	)
-	(global_label "DRV_NFAULT"
-		(shape input)
-		(at 121.92 119.38 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "b58605f0-9355-4d89-8aec-53dbdf12911b")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 107.5047 119.38 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
 	(global_label "SWDIO"
 		(shape input)
 		(at 163.83 96.52 0)
@@ -4393,7 +4393,7 @@
 			)
 		)
 	)
-	(global_label "PWM_CL"
+	(global_label "PWM_AL"
 		(shape input)
 		(at 121.92 129.54 180)
 		(fields_autoplaced yes)
@@ -4405,7 +4405,7 @@
 		)
 		(uuid "d0d0f25b-959e-4516-b697-7d0c1d0d5c9d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 111.4963 129.54 0)
+			(at 111.6777 129.54 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
