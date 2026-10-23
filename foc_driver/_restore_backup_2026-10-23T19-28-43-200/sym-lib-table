@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "foc_lib") (type "KiCad") (uri "${KIPRJMOD}/lib/foc_lib.kicad_sym") (options "") (descr ""))
+)
