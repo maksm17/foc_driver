@@ -76,7 +76,20 @@
           "width": 0.0
         }
       ],
-      "drc_exclusions": [],
+      "drc_exclusions": [
+        [
+          "silk_edge_clearance|228898100|126875700|b245a5c8-219f-4700-bb04-bb2445cad661|bccb9996-915c-455c-954e-4cee919e9198",
+          ""
+        ],
+        [
+          "silk_edge_clearance|233958100|128975700|b245a5c8-219f-4700-bb04-bb2445cad661|b46a1249-b773-4064-a923-8b3f0de05bc7",
+          ""
+        ],
+        [
+          "silk_edge_clearance|239018100|126875700|b245a5c8-219f-4700-bb04-bb2445cad661|7fa7930c-89d1-4fe4-a0ca-e650f4871093",
+          ""
+        ]
+      ],
       "meta": {
         "version": 2
       },
