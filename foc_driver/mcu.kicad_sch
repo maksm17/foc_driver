@@ -3841,7 +3841,7 @@
 			)
 		)
 	)
-	(global_label "ISENSE_B"
+	(global_label "ISENSE_C"
 		(shape input)
 		(at 163.83 73.66 0)
 		(fields_autoplaced yes)
@@ -3937,7 +3937,7 @@
 			)
 		)
 	)
-	(global_label "ISENSE_C"
+	(global_label "ISENSE_B"
 		(shape input)
 		(at 163.83 66.04 0)
 		(fields_autoplaced yes)
