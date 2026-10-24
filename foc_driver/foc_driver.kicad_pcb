@@ -99,9 +99,9 @@
 			(layerselection 0x00000000_00000000_55555555_5755f5ff)
 			(plot_on_all_layers_selection 0x00000000_00000000_00000000_00000000)
 			(disableapertmacros no)
-			(usegerberextensions no)
-			(usegerberattributes yes)
-			(usegerberadvancedattributes yes)
+			(usegerberextensions yes)
+			(usegerberattributes no)
+			(usegerberadvancedattributes no)
 			(creategerberjobfile yes)
 			(dashed_line_dash_ratio 12)
 			(dashed_line_gap_ratio 3)
@@ -124,12 +124,12 @@
 			(hidednponfab no)
 			(sketchdnponfab yes)
 			(crossoutdnponfab yes)
-			(subtractmaskfromsilk no)
+			(subtractmaskfromsilk yes)
 			(outputformat 1)
 			(mirror no)
-			(drillshape 1)
+			(drillshape 0)
 			(scaleselection 1)
-			(outputdirectory "")
+			(outputdirectory "gerber/")
 		)
 	)
 	(footprint "MountingHole:MountingHole_3.2mm_M3_Pad_Via"
@@ -1416,7 +1416,7 @@
 				)
 			)
 		)
-		(property "Value" "10u"
+		(property "Value" "4u7"
 			(at 0 1.43 90)
 			(layer "F.Fab")
 			(uuid "69e8cad1-6fca-4383-a9f7-550ca9b8091f")
@@ -21132,18 +21132,6 @@
 		(at 227.7081 90.5157 0)
 		(layer "B.SilkS")
 		(uuid "6aed0d42-2620-4a55-bacd-b78d5b55e75d")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.1)
-			)
-			(justify left bottom mirror)
-		)
-	)
-	(gr_text "JLCJLCJLCJLC"
-		(at 238.9581 123.0157 0)
-		(layer "B.SilkS")
-		(uuid "b618cfff-82ac-4690-a139-12bc58fd52f6")
 		(effects
 			(font
 				(size 1 1)
