@@ -93,7 +93,7 @@
 		)
 		(capping no)
 		(filling no)
-		(zone_defaults)
+		(aux_axis_origin 233.9581 89.2657)
 		(grid_origin 233.9581 89.2657)
 		(pcbplotparams
 			(layerselection 0x00000000_00000000_55555555_5755f5ff)
@@ -16089,17 +16089,6 @@
 				(checksum "8C3665D5980505FCA2D3D351DE6CF52E")
 			)
 		)
-		(model "${KICAD9_3DMODEL_DIR}/Connector_AMASS.3dshapes/AMASS_XT30PW-M_1x02_P2.50mm_Horizontal.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
 		(model "kicad-embed://CONN-TH_XT30PW-M.step"
 			(offset
 				(xyz -2.5 8.5 0)
@@ -16491,30 +16480,6 @@
 				(name "IND-SMD_L5.0-W5.0-H4.0.step")
 				(type model)
 				(checksum "D66197BEE1F0129398EF55672AEE30E9")
-			)
-		)
-		(model "lib/foc_lib.3dshapes/IND-SMD_L5.0-W5.0-H4.0.wrl"
-			(hide yes)
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
-		(model "${KICAD10_3DMODEL_DIR}/Inductor_SMD.3dshapes/L_APV_ANR5040.step"
-			(hide yes)
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
 			)
 		)
 		(model "kicad-embed://IND-SMD_L5.0-W5.0-H4.0.step"
