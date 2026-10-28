@@ -3,16 +3,18 @@
 	(generator "eeschema")
 	(generator_version "10.0")
 	(uuid "ee607d65-3120-49b2-a263-921bc6237fb1")
-	(paper "A4")
+	(paper "A5")
 	(title_block
 		(title "FOC Driver for BLDC motor")
-		(company "Poznan University of Technology")
-		(comment 1 "Maksymilian Majdański")
+		(date "2026-10-28")
+		(rev "0.1")
+		(company "Maksymilian Majdanski")
+		(comment 1 "STM32G431CB + DRV8323RS, 6x CSD18540Q5B, enkoder MT6701, CAN FD")
 	)
 	(lib_symbols)
 	(sheet
-		(at 135.89 114.3)
-		(size 139.7 44.45)
+		(at 96.52 78.74)
+		(size 78.74 20.32)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -27,7 +29,7 @@
 		)
 		(uuid "26871e66-0887-4feb-a0ba-fb15b983c7ec")
 		(property "Sheetname" "DRIVERS"
-			(at 135.89 113.5884 0)
+			(at 96.52 78.0284 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -38,7 +40,7 @@
 			)
 		)
 		(property "Sheetfile" "drivers.kicad_sch"
-			(at 135.89 159.3346 0)
+			(at 96.52 99.6446 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -58,7 +60,7 @@
 	)
 	(sheet
 		(at 16.51 17.78)
-		(size 106.68 81.28)
+		(size 71.12 49.53)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -84,7 +86,7 @@
 			)
 		)
 		(property "Sheetfile" "power.kicad_sch"
-			(at 16.51 99.6446 0)
+			(at 16.51 67.8946 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -103,8 +105,8 @@
 		)
 	)
 	(sheet
-		(at 134.62 21.59)
-		(size 138.43 81.28)
+		(at 97.79 17.78)
+		(size 77.47 48.26)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -119,7 +121,7 @@
 		)
 		(uuid "980e679c-2e02-4a1b-a458-05f9b685d61d")
 		(property "Sheetname" "MCU"
-			(at 134.62 20.8784 0)
+			(at 97.79 17.0684 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -130,7 +132,7 @@
 			)
 		)
 		(property "Sheetfile" "mcu.kicad_sch"
-			(at 134.62 103.4546 0)
+			(at 97.79 66.6246 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -149,8 +151,8 @@
 		)
 	)
 	(sheet
-		(at 16.51 113.03)
-		(size 107.95 74.93)
+		(at 17.78 78.74)
+		(size 68.58 44.45)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -165,7 +167,7 @@
 		)
 		(uuid "ab8df45b-84c9-4e10-be7e-816d3f61e9fa")
 		(property "Sheetname" "PERIPHERALS"
-			(at 16.51 112.3184 0)
+			(at 17.78 78.0284 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -176,7 +178,7 @@
 			)
 		)
 		(property "Sheetfile" "peripherals.kicad_sch"
-			(at 16.51 188.5446 0)
+			(at 17.78 123.7746 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
