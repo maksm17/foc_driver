@@ -120,7 +120,7 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc)
     PA0     ------> ADC1_IN1
     PA1     ------> ADC1_IN2
     */
-    GPIO_InitStruct.Pin = ISENSE_A_Pin|ISENSE_C_Pin;
+    GPIO_InitStruct.Pin = ISENSE_A_Pin|ISENSE_B_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -156,7 +156,7 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc)
     PA5     ------> ADC2_IN13
     PA6     ------> ADC2_IN3
     */
-    GPIO_InitStruct.Pin = ISENSE_B_Pin|VBUS_SENSE_Pin|NTC_Pin;
+    GPIO_InitStruct.Pin = ISENSE_C_Pin|VBUS_SENSE_Pin|NTC_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -191,7 +191,7 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc)
     PA0     ------> ADC1_IN1
     PA1     ------> ADC1_IN2
     */
-    HAL_GPIO_DeInit(GPIOA, ISENSE_A_Pin|ISENSE_C_Pin);
+    HAL_GPIO_DeInit(GPIOA, ISENSE_A_Pin|ISENSE_B_Pin);
 
     /* USER CODE BEGIN ADC1_MspDeInit 1 */
 
@@ -213,7 +213,7 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc)
     PA5     ------> ADC2_IN13
     PA6     ------> ADC2_IN3
     */
-    HAL_GPIO_DeInit(GPIOA, ISENSE_B_Pin|VBUS_SENSE_Pin|NTC_Pin);
+    HAL_GPIO_DeInit(GPIOA, ISENSE_C_Pin|VBUS_SENSE_Pin|NTC_Pin);
 
     /* USER CODE BEGIN ADC2_MspDeInit 1 */
 
@@ -409,21 +409,21 @@ void HAL_TIM_MspPostInit(TIM_HandleTypeDef* htim)
     PA9     ------> TIM1_CH2
     PA10     ------> TIM1_CH3
     */
-    GPIO_InitStruct.Pin = PWM_AL_Pin|PWM_BL_Pin;
+    GPIO_InitStruct.Pin = PWM_CL_Pin|PWM_BL_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF6_TIM1;
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-    GPIO_InitStruct.Pin = PWM_CL_Pin;
+    GPIO_InitStruct.Pin = PWM_AL_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
     GPIO_InitStruct.Alternate = GPIO_AF4_TIM1;
-    HAL_GPIO_Init(PWM_CL_GPIO_Port, &GPIO_InitStruct);
+    HAL_GPIO_Init(PWM_AL_GPIO_Port, &GPIO_InitStruct);
 
-    GPIO_InitStruct.Pin = PWM_AH_Pin|PWM_BH_Pin|PWM_CH_Pin;
+    GPIO_InitStruct.Pin = PWM_CH_Pin|PWM_BH_Pin|PWM_AH_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
