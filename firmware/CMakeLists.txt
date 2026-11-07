@@ -48,6 +48,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/app_main.c
     ${CMAKE_SOURCE_DIR}/App/Src/board.c
     ${CMAKE_SOURCE_DIR}/App/Src/retarget.c
+    ${CMAKE_SOURCE_DIR}/App/Src/uart.c
 )
 
 # Add include paths

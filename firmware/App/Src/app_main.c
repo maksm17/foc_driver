@@ -1,5 +1,6 @@
 #include "app_main.h"
 #include "board.h"
+#include "uart.h"
 #include "config.h"
 #include <stdio.h>
 #include <stdint.h>
@@ -29,6 +30,9 @@ void app_init(void)
     printf("Hello, World!\n");
     mod_status_t status = board_init();
     module_status_handler("board", status);
+
+    status = uart_init();
+    module_status_handler("uart", status);
 }
 
 void app_loop(void)
