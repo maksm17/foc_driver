@@ -1,10 +1,13 @@
 #include "cli.h"
+#include "adc_sense.h"
 #include "board.h"
 #include "config.h"
 #include "uart.h"
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Command flow: cli_poll -> handle_char (build line) -> end_of_line (check line)
@@ -21,12 +24,16 @@ typedef struct
 static void cmd_help(int argc, char **argv);
 static void cmd_led(int argc, char **argv);
 static void cmd_uptime(int argc, char **argv);
+static void cmd_vbus(int argc, char **argv);
+static void cmd_temp(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
     { "help",   cmd_help,   "list commands" },
     { "led",    cmd_led,    "led on|off|blink" },
     { "uptime", cmd_uptime, "time since boot" },
+    { "vbus",   cmd_vbus,   "vbus <raw 0..4095>" },
+    { "temp",   cmd_temp,   "temp <raw 0..4095>" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -76,6 +83,60 @@ static void cmd_uptime(int argc, char **argv)
     (void)argc;
     (void)argv;
     printf("%lu ms\n", (unsigned long)board_millis());
+}
+
+// newlib-nano printf has no %f
+static void print_tenths(float x)
+{
+    int32_t t = (int32_t)lroundf(x * 10.0f);
+    const char *sign = (t < 0) ? "-" : "";
+    if (t < 0)
+    {
+        t = -t;
+    }
+    printf("%s%ld.%ld", sign, (long)(t / 10), (long)(t % 10));
+}
+
+static bool parse_raw(const char *s, uint16_t *raw)
+{
+    char *end;
+    unsigned long v = strtoul(s, &end, 10);
+    if (end == s || *end != '\0' || v > ADC_MAX_COUNT)
+    {
+        return false;
+    }
+    *raw = (uint16_t)v;
+    return true;
+}
+
+static void cmd_vbus(int argc, char **argv)
+{
+    uint16_t raw;
+    if (argc != 2 || !parse_raw(argv[1], &raw))
+    {
+        printf("usage: vbus <raw 0..4095>\n");
+        return;
+    }
+    print_tenths(adc_to_vbus(raw));
+    printf(" V\n");
+}
+
+static void cmd_temp(int argc, char **argv)
+{
+    uint16_t raw;
+    if (argc != 2 || !parse_raw(argv[1], &raw))
+    {
+        printf("usage: temp <raw 0..4095>\n");
+        return;
+    }
+    float t;
+    if (!adc_to_temp(raw, &t))
+    {
+        printf("ERR NTC fault (shorted or open)\n");
+        return;
+    }
+    print_tenths(t);
+    printf(" C\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.
