@@ -1,11 +1,24 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#define LED_BLINK_MS 500U
+#define LED_BLINK_MS 500U // LED blink period [ms]
 
-#define UART_RX_BUF_SIZE 128U
+#define UART_RX_BUF_SIZE 128U // uart isr buffer size, must be power of 2
 
 #define CLI_LINE_MAX 64U // incl. terminating '\0'
-#define CLI_MAX_ARGS 8U
+#define CLI_MAX_ARGS 8U // max number of words in a command line
+
+#define ADC_VREF      3.3f // reference voltage of the ADC [V] ( to measure )
+#define ADC_MAX_COUNT 4095U // 12-bit ADC, 0..4095
+
+#define VBUS_R_TOP 100000.0f // voltage divider top resistor [Ohm]
+#define VBUS_R_BOT 4700.0f // voltage divider bottom resistor [Ohm]
+
+#define NTC_R_PULLUP 10000.0f // pullup resistor for NTC voltage divider [Ohm]
+#define NTC_R25      10000.0f // NTC resistance at 25C [Ohm]
+#define NTC_BETA     3950.0f // NTC beta value [K] (from datasheet, 25C..85C)
+#define NTC_T25_K    298.15f // 25C in Kelvin [K]
+#define NTC_RAW_MIN  20U   // below: NTC shorted
+#define NTC_RAW_MAX  4075U // above: NTC open
 
 #endif // CONFIG_H
