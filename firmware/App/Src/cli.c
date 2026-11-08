@@ -39,7 +39,7 @@ static const cli_cmd_t commands[] = {
     { "vbus",   cmd_vbus,   "vbus [raw 0..4095], no arg = measure" },
     { "temp",   cmd_temp,   "temp [raw 0..4095], no arg = measure" },
     { "adc",    cmd_adc,    "adc sample count and rate" },
-    { "drv",    cmd_drv,    "drv on|off|regs" },
+    { "drv",    cmd_drv,    "drv on|off|regs|config" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -225,9 +225,25 @@ static void cmd_drv(int argc, char **argv)
         }
         drv_print_regs();
     }
+    else if (argc == 2 && strcmp(argv[1], "config") == 0)
+    {
+        if (!drv_is_enabled())
+        {
+            printf("ERR DRV sleeping, SPI off: run 'drv on' first\n");
+            return;
+        }
+        uint8_t bad;
+        if (!drv_configure(&bad))
+        {
+            printf("ERR config failed at reg 0x%X (write or readback mismatch)\n", (unsigned)bad);
+            return;
+        }
+        printf("OK config written and verified\n");
+        drv_print_regs();
+    }
     else
     {
-        printf("usage: drv on|off|regs\n");
+        printf("usage: drv on|off|regs|config\n");
     }
 }
 

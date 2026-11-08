@@ -24,4 +24,6 @@ bool drv_is_enabled(void);
 bool drv_read(uint8_t addr, uint16_t *data);
 bool drv_write(uint8_t addr, uint16_t data);
 
+bool drv_configure(uint8_t *bad_addr);
+
 #endif // DRV8323_H

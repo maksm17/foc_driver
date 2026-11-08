@@ -28,4 +28,12 @@
 #define DRV_CS_GAP_CYCLES  70U // t_HI_nSCS >= 400 ns = 68 cycles at 170 MHz
 #define DRV_SPI_TIMEOUT    1000U // busy-wait loops for one 16-bit frame (~3 us at 5.3 MHz)
 
+// DRV8323 configuration written by drv_configure(), fields verified in SLVSDJ3 Tables 8-15..8-19
+// reset defaults: 0x02 = 0x000, 0x03 = 0x3FF, 0x04 = 0x7FF, 0x05 = 0x159, 0x06 = 0x283
+#define DRV_CFG_DRIVER  0x000U // PWM_MODE = 00: 6x PWM, all protections on
+#define DRV_CFG_GATE_HS 0x3BBU // LOCK = 011 unlocked, IDRIVEP_HS = 440 mA, IDRIVEN_HS = 880 mA
+#define DRV_CFG_GATE_LS 0x7BBU // CBC = 1, TDRIVE = 4 us, IDRIVEP_LS = 440 mA, IDRIVEN_LS = 880 mA
+#define DRV_CFG_OCP     0x155U // TRETRY = 4 ms, DEAD_TIME = 100 ns, OCP_MODE = auto retry, OCP_DEG = 4 us, VDS_LVL = 0.45 V (~250 A at 1.8 mOhm)
+#define DRV_CFG_CSA     0x2C0U // VREF_DIV = 1 (zero current = VREF/2), CSA_GAIN = 40 V/V, SEN_LVL = 0.25 V
+
 #endif // CONFIG_H

@@ -10,6 +10,22 @@
 
 static bool enabled;
 
+typedef struct
+{
+    uint8_t addr;
+    uint16_t value;
+} drv_reg_value_t;
+
+static const drv_reg_value_t drv_config[] = {
+    { DRV_REG_DRIVER,  DRV_CFG_DRIVER  },
+    { DRV_REG_GATE_HS, DRV_CFG_GATE_HS },
+    { DRV_REG_GATE_LS, DRV_CFG_GATE_LS },
+    { DRV_REG_OCP,     DRV_CFG_OCP     },
+    { DRV_REG_CSA,     DRV_CFG_CSA     },
+};
+
+#define DRV_CONFIG_COUNT (sizeof(drv_config) / sizeof(drv_config[0]))
+
 static void delay_cycles(uint32_t n) // busy wait for at least n CPU cycles
 {
     while (n-- > 0U)
@@ -107,4 +123,21 @@ bool drv_write(uint8_t addr, uint16_t data)
     }
     uint16_t rx;
     return spi_xfer16((uint16_t)(((uint32_t)addr << DRV_ADDR_SHIFT) | data), &rx); // send write command with address and data
+}
+
+bool drv_configure(uint8_t *bad_addr) // configure the DRV8323 with predefined settings, return false and set bad_addr if any write fails
+{
+    for (uint32_t i = 0; i < DRV_CONFIG_COUNT; i++)
+    {
+        uint16_t readback;
+        *bad_addr = drv_config[i].addr;
+
+        if (!drv_write(drv_config[i].addr, drv_config[i].value) ||
+            !drv_read(drv_config[i].addr, &readback) ||
+            readback != drv_config[i].value)
+        {
+            return false;
+        }
+    }
+    return true;
 }
