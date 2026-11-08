@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "adc.h"
 #include "adc_sense.h"
 #include "board.h"
 #include "config.h"
@@ -26,14 +27,16 @@ static void cmd_led(int argc, char **argv);
 static void cmd_uptime(int argc, char **argv);
 static void cmd_vbus(int argc, char **argv);
 static void cmd_temp(int argc, char **argv);
+static void cmd_adc(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
     { "help",   cmd_help,   "list commands" },
     { "led",    cmd_led,    "led on|off|blink" },
     { "uptime", cmd_uptime, "time since boot" },
-    { "vbus",   cmd_vbus,   "vbus <raw 0..4095>" },
-    { "temp",   cmd_temp,   "temp <raw 0..4095>" },
+    { "vbus",   cmd_vbus,   "vbus [raw 0..4095], no arg = measure" },
+    { "temp",   cmd_temp,   "temp [raw 0..4095], no arg = measure" },
+    { "adc",    cmd_adc,    "adc sample count and rate" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -109,34 +112,75 @@ static bool parse_raw(const char *s, uint16_t *raw)
     return true;
 }
 
+// No argument: latest measured value. One argument: raw value typed by user (test of conversion).
+static bool get_raw(int argc, char **argv, uint16_t (*live)(void), uint16_t *raw)
+{
+    if (argc == 1)
+    {
+        if (adc_sample_count() == 0U) // no ISR yet: raw would be a fake 0, not a measurement
+        {
+            printf("ERR no ADC samples (TIM1 trigger not running?)\n");
+            return false;
+        }
+        *raw = live(); // adc_raw_vbus or adc_raw_ntc, passed by caller
+        return true;
+    }
+    if (argc == 2 && parse_raw(argv[1], raw))
+    {
+        return true;
+    }
+    printf("usage: %s [raw 0..4095]\n", argv[0]);
+    return false;
+}
+
 static void cmd_vbus(int argc, char **argv)
 {
     uint16_t raw;
-    if (argc != 2 || !parse_raw(argv[1], &raw))
+    if (!get_raw(argc, argv, adc_raw_vbus, &raw))
     {
-        printf("usage: vbus <raw 0..4095>\n");
         return;
     }
     print_tenths(adc_to_vbus(raw));
-    printf(" V\n");
+    printf(" V (raw %u)\n", (unsigned)raw); // raw shown to tell ADC problem from conversion problem
 }
 
 static void cmd_temp(int argc, char **argv)
 {
     uint16_t raw;
-    if (argc != 2 || !parse_raw(argv[1], &raw))
+    if (!get_raw(argc, argv, adc_raw_ntc, &raw))
     {
-        printf("usage: temp <raw 0..4095>\n");
         return;
     }
     float t;
     if (!adc_to_temp(raw, &t))
     {
-        printf("ERR NTC fault (shorted or open)\n");
+        printf("ERR NTC fault (shorted or open), raw %u\n", (unsigned)raw);
         return;
     }
     print_tenths(t);
-    printf(" C\n");
+    printf(" C (raw %u)\n", (unsigned)raw);
+}
+
+static void cmd_adc(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    static uint32_t last_count; // static: kept between calls, rate = change since previous call
+    static uint32_t last_ms;
+
+    uint32_t count = adc_sample_count();
+    uint32_t ms = board_millis();
+    uint32_t d_count = count - last_count; // unsigned subtraction stays correct after wrap-around
+    uint32_t d_ms = ms - last_ms;
+    last_count = count;
+    last_ms = ms;
+
+    printf("samples %lu", (unsigned long)count);
+    if (d_ms > 0U)
+    {
+        printf(", %lu/s since last call", (unsigned long)((uint64_t)d_count * 1000U / d_ms)); // 64-bit: d_count * 1000 overflows 32 bit after ~3.5 min
+    }
+    printf("\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

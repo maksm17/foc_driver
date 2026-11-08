@@ -21,4 +21,6 @@
 #define NTC_RAW_MIN  20U   // below: NTC shorted
 #define NTC_RAW_MAX  4075U // above: NTC open
 
+#define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
+
 #endif // CONFIG_H

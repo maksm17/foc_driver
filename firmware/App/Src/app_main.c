@@ -2,6 +2,8 @@
 #include "board.h"
 #include "uart.h"
 #include "cli.h"
+#include "adc.h"
+#include "pwm.h"
 #include <stdio.h>
 
 static void module_status_handler(const char* module_name, mod_status_t status)
@@ -31,6 +33,12 @@ void app_init(void)
 
     status = uart_init();
     module_status_handler("uart", status);
+
+    status = adc_init();
+    module_status_handler("adc", status);
+
+    status = pwm_init(); // after adc: starts TRGO2 triggers
+    module_status_handler("pwm", status);
 
     status = cli_init(); // last: prints the first prompt
     module_status_handler("cli", status);
