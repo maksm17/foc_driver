@@ -51,6 +51,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/uart.c
     ${CMAKE_SOURCE_DIR}/App/Src/cli.c
     ${CMAKE_SOURCE_DIR}/App/Src/adc_sense.c
+    ${CMAKE_SOURCE_DIR}/App/Src/adc.c
 )
 
 # Add include paths
