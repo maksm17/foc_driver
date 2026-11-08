@@ -33,6 +33,7 @@ static void cmd_adc(int argc, char **argv);
 static void cmd_drv(int argc, char **argv);
 static void cmd_fault(int argc, char **argv);
 static void print_sources(uint32_t sources);
+static void cmd_hang(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -44,6 +45,7 @@ static const cli_cmd_t commands[] = {
     { "adc",    cmd_adc,    "adc sample count and rate" },
     { "drv",    cmd_drv,    "drv on|off|regs|config" },
     { "fault",  cmd_fault,  "fault [clear]" },
+    { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -370,6 +372,16 @@ static void cmd_fault(int argc, char **argv)
     else
     {
         printf("usage: fault [clear]\n");
+    }
+}
+
+static void cmd_hang(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    printf("hanging, watchdog should reset in %u ms\n", (unsigned)WDG_TIMEOUT_MS);
+    for (;;)
+    {
     }
 }
 

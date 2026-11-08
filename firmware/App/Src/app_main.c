@@ -6,6 +6,7 @@
 #include "pwm.h"
 #include "drv8323.h"
 #include "protection.h"
+#include "watchdog.h"
 #include <stdio.h>
 
 static void module_status_handler(const char* module_name, mod_status_t status)
@@ -30,6 +31,10 @@ static void module_status_handler(const char* module_name, mod_status_t status)
 void app_init(void)
 {
     printf("Hello, World!\n");
+    if (watchdog_caused_reset())
+    {
+        printf("WARNING: last reset was caused by the watchdog\n");
+    }
     mod_status_t status = board_init();
     module_status_handler("board", status);
 
@@ -48,6 +53,9 @@ void app_init(void)
     status = protection_init(); // EXTI is already on since MX_GPIO_Init, a fault before this is latched too
     module_status_handler("protection", status);
 
+    status = watchdog_init(); // after all init steps; from now app_loop must keep running
+    module_status_handler("watchdog", status);
+
     status = cli_init(); // last: prints the first prompt
     module_status_handler("cli", status);
 }
@@ -55,6 +63,7 @@ void app_init(void)
 void app_loop(void)
 {
     protection_poll(); // first: saves DRV fault registers, then DRV_EN = 0
+    watchdog_poll(adc_sample_count()); // refresh only if the ADC ISR is alive
     board_poll();
     cli_poll();
 }

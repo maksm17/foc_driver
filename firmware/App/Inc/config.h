@@ -26,6 +26,9 @@
 #define PROT_TEMP_MAX       100.0f // [C] NTC near MOSFETs, above: shutdown (brief 7)
 #define PROT_LIMIT_DEBOUNCE_MS 2U  // limit must be violated this long before trip (filters single noisy ADC samples)
 
+#define WDG_LSI_HZ     32000U // IWDG clock, LSI nominal (DS12589: about +-8 %)
+#define WDG_TIMEOUT_MS 200U   // brief: 10..50 ms; 200 ms while printf blocks the loop (UART TX without DMA)
+
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms

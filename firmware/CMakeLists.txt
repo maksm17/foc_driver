@@ -55,6 +55,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/pwm.c
     ${CMAKE_SOURCE_DIR}/App/Src/drv8323.c
     ${CMAKE_SOURCE_DIR}/App/Src/protection.c
+    ${CMAKE_SOURCE_DIR}/App/Src/watchdog.c
 )
 
 # Add include paths
