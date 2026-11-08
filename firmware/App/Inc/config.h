@@ -29,6 +29,8 @@
 #define WDG_LSI_HZ     32000U // IWDG clock, LSI nominal (DS12589: about +-8 %)
 #define WDG_TIMEOUT_MS 200U   // brief: 10..50 ms; 200 ms while printf blocks the loop (UART TX without DMA)
 
+#define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
+
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
