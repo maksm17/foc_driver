@@ -4,6 +4,7 @@
 #include "cli.h"
 #include "adc.h"
 #include "pwm.h"
+#include "drv8323.h"
 #include <stdio.h>
 
 static void module_status_handler(const char* module_name, mod_status_t status)
@@ -39,6 +40,9 @@ void app_init(void)
 
     status = pwm_init(); // after adc: starts TRGO2 triggers
     module_status_handler("pwm", status);
+
+    status = drv_init(); // checks SPI setup only, DRV_EN stays 0
+    module_status_handler("drv8323", status);
 
     status = cli_init(); // last: prints the first prompt
     module_status_handler("cli", status);

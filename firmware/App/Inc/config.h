@@ -23,4 +23,9 @@
 
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
 
+#define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
+#define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz
+#define DRV_CS_GAP_CYCLES  70U // t_HI_nSCS >= 400 ns = 68 cycles at 170 MHz
+#define DRV_SPI_TIMEOUT    1000U // busy-wait loops for one 16-bit frame (~3 us at 5.3 MHz)
+
 #endif // CONFIG_H

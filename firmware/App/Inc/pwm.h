@@ -4,5 +4,6 @@
 #include "status.h"
 
 mod_status_t pwm_init(void);
+void pwm_outputs_off(void);
 
 #endif // PWM_H

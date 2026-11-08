@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "adc.h"
 #include "adc_sense.h"
+#include "drv8323.h"
 #include "board.h"
 #include "config.h"
 #include "uart.h"
@@ -28,6 +29,7 @@ static void cmd_uptime(int argc, char **argv);
 static void cmd_vbus(int argc, char **argv);
 static void cmd_temp(int argc, char **argv);
 static void cmd_adc(int argc, char **argv);
+static void cmd_drv(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -37,6 +39,7 @@ static const cli_cmd_t commands[] = {
     { "vbus",   cmd_vbus,   "vbus [raw 0..4095], no arg = measure" },
     { "temp",   cmd_temp,   "temp [raw 0..4095], no arg = measure" },
     { "adc",    cmd_adc,    "adc sample count and rate" },
+    { "drv",    cmd_drv,    "drv on|off|regs" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -181,6 +184,51 @@ static void cmd_adc(int argc, char **argv)
         printf(", %lu/s since last call", (unsigned long)((uint64_t)d_count * 1000U / d_ms)); // 64-bit: d_count * 1000 overflows 32 bit after ~3.5 min
     }
     printf("\n");
+}
+
+static const char *const drv_reg_names[DRV_REG_COUNT] = {
+    "FAULT1", "FAULT2", "DRIVER", "GATE_HS", "GATE_LS", "OCP", "CSA",
+};
+
+static void drv_print_regs(void)
+{
+    for (uint8_t a = 0; a < DRV_REG_COUNT; a++)
+    {
+        uint16_t v;
+        if (!drv_read(a, &v))
+        {
+            printf("ERR read 0x%X failed\n", (unsigned)a);
+            return;
+        }
+        printf("  0x%X %-8s 0x%03X\n", (unsigned)a, drv_reg_names[a], (unsigned)v);
+    }
+}
+
+static void cmd_drv(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "on") == 0)
+    {
+        drv_enable();
+        printf("OK DRV_EN=1 (MOE stays 0)\n");
+    }
+    else if (argc == 2 && strcmp(argv[1], "off") == 0)
+    {
+        drv_disable();
+        printf("OK DRV_EN=0\n");
+    }
+    else if (argc == 2 && strcmp(argv[1], "regs") == 0)
+    {
+        if (!drv_is_enabled())
+        {
+            printf("ERR DRV sleeping, SPI off: run 'drv on' first\n");
+            return;
+        }
+        drv_print_regs();
+    }
+    else
+    {
+        printf("usage: drv on|off|regs\n");
+    }
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.
