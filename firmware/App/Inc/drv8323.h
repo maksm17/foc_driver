@@ -14,10 +14,11 @@
 #define DRV_REG_OCP      0x5U
 #define DRV_REG_CSA      0x6U
 #define DRV_REG_COUNT    7U
+#define DRV_REG_BITS     11U // data bits in every DRV register
 
 mod_status_t drv_init(void);
 
-void drv_enable(void);
+bool drv_enable(uint8_t *bad_addr);
 void drv_disable(void);
 bool drv_is_enabled(void);
 

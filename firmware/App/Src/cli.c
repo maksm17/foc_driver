@@ -2,6 +2,7 @@
 #include "adc.h"
 #include "adc_sense.h"
 #include "drv8323.h"
+#include "protection.h"
 #include "board.h"
 #include "config.h"
 #include "uart.h"
@@ -30,6 +31,8 @@ static void cmd_vbus(int argc, char **argv);
 static void cmd_temp(int argc, char **argv);
 static void cmd_adc(int argc, char **argv);
 static void cmd_drv(int argc, char **argv);
+static void cmd_fault(int argc, char **argv);
+static void print_sources(uint32_t sources);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -40,6 +43,7 @@ static const cli_cmd_t commands[] = {
     { "temp",   cmd_temp,   "temp [raw 0..4095], no arg = measure" },
     { "adc",    cmd_adc,    "adc sample count and rate" },
     { "drv",    cmd_drv,    "drv on|off|regs|config" },
+    { "fault",  cmd_fault,  "fault [clear]" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -208,12 +212,36 @@ static void cmd_drv(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "on") == 0)
     {
-        drv_enable();
-        printf("OK DRV_EN=1 (MOE stays 0)\n");
+        if (protection_tripped() != 0U)
+        {
+            printf("ERR fault latched (0x%lX): run 'fault clear' first\n", (unsigned long)protection_tripped());
+            return;
+        }
+        uint32_t limits = protection_check_limits();
+        if (limits != 0U)
+        {
+            printf("ERR limits not OK, DRV stays off:\n");
+            print_sources(limits);
+            return;
+        }
+        uint8_t bad;
+        if (!protection_drv_on(&bad))
+        {
+            if (protection_tripped() != 0U)
+            {
+                printf("ERR nFAULT right after wake, see 'fault'\n");
+            }
+            else
+            {
+                printf("ERR config failed at reg 0x%X, DRV_EN=0\n", (unsigned)bad);
+            }
+            return;
+        }
+        printf("OK DRV_EN=1, config verified (MOE stays 0)\n");
     }
     else if (argc == 2 && strcmp(argv[1], "off") == 0)
     {
-        drv_disable();
+        protection_drv_off();
         printf("OK DRV_EN=0\n");
     }
     else if (argc == 2 && strcmp(argv[1], "regs") == 0)
@@ -244,6 +272,104 @@ static void cmd_drv(int argc, char **argv)
     else
     {
         printf("usage: drv on|off|regs|config\n");
+    }
+}
+
+// SLVSDJ3 Table 8-12, index = bit number
+static const char *const fault1_bits[DRV_REG_BITS] = {
+    [10] = "FAULT    any fault (mirrors nFAULT)",
+    [9]  = "VDS_OCP  MOSFET overcurrent (VDS)",
+    [8]  = "GDF      gate drive fault",
+    [7]  = "UVLO     VM undervoltage",
+    [6]  = "OTSD     DRV overtemperature shutdown",
+    [5]  = "VDS_HA   overcurrent high-side A",
+    [4]  = "VDS_LA   overcurrent low-side A",
+    [3]  = "VDS_HB   overcurrent high-side B",
+    [2]  = "VDS_LB   overcurrent low-side B",
+    [1]  = "VDS_HC   overcurrent high-side C",
+    [0]  = "VDS_LC   overcurrent low-side C",
+};
+
+// SLVSDJ3 Table 8-13, index = bit number
+static const char *const fault2_bits[DRV_REG_BITS] = {
+    [10] = "SA_OC    shunt overcurrent A",
+    [9]  = "SB_OC    shunt overcurrent B",
+    [8]  = "SC_OC    shunt overcurrent C",
+    [7]  = "OTW      DRV overtemperature warning",
+    [6]  = "CPUV     charge pump undervoltage",
+    [5]  = "VGS_HA   gate fault high-side A",
+    [4]  = "VGS_LA   gate fault low-side A",
+    [3]  = "VGS_HB   gate fault high-side B",
+    [2]  = "VGS_LB   gate fault low-side B",
+    [1]  = "VGS_HC   gate fault high-side C",
+    [0]  = "VGS_LC   gate fault low-side C",
+};
+
+static const char *const source_names[] = {
+    "NFAULT     DRV8323 reported a fault (see registers below)",
+    "VBUS_LOW   bus voltage below minimum",
+    "VBUS_HIGH  bus voltage above maximum",
+    "OVERTEMP   MOSFET temperature too high",
+    "NTC_FAULT  temperature sensor shorted or open",
+    "NO_ADC     no ADC samples, limits unknown",
+};
+
+#define SOURCE_COUNT (sizeof(source_names) / sizeof(source_names[0]))
+
+static void print_sources(uint32_t sources)
+{
+    for (uint32_t bit = 0U; bit < SOURCE_COUNT; bit++)
+    {
+        if ((sources & (1U << bit)) != 0U)
+        {
+            printf("    %s\n", source_names[bit]);
+        }
+    }
+}
+
+static void print_fault_bits(const char *reg_name, uint16_t value, const char *const names[DRV_REG_BITS])
+{
+    printf("  %s 0x%03X%s\n", reg_name, (unsigned)value, (value == 0U) ? " (none)" : "");
+    for (int bit = (int)DRV_REG_BITS - 1; bit >= 0; bit--)
+    {
+        if ((value & (1U << bit)) != 0U)
+        {
+            printf("    %s\n", names[bit]);
+        }
+    }
+}
+
+static void cmd_fault(int argc, char **argv)
+{
+    if (argc == 1)
+    {
+        printf("latched 0x%lX, nFAULT pin %s\n", (unsigned long)protection_tripped(),
+               protection_nfault_active() ? "LOW (active)" : "high");
+        print_sources(protection_tripped());
+        uint32_t limits = protection_check_limits();
+        printf("limits now: %s\n", (limits == 0U) ? "OK" : "out of range");
+        print_sources(limits);
+        uint16_t f1;
+        uint16_t f2;
+        if (protection_drv_faults(&f1, &f2))
+        {
+            printf("last DRV fault registers:\n");
+            print_fault_bits("FAULT1", f1, fault1_bits);
+            print_fault_bits("FAULT2", f2, fault2_bits);
+        }
+    }
+    else if (argc == 2 && strcmp(argv[1], "clear") == 0)
+    {
+        if (!protection_clear())
+        {
+            printf("ERR fault registers not saved yet or DRV still on\n");
+            return;
+        }
+        printf("OK cleared, bridge stays off\n");
+    }
+    else
+    {
+        printf("usage: fault [clear]\n");
     }
 }
 

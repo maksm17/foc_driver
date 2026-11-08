@@ -81,11 +81,18 @@ mod_status_t drv_init(void)
     return MOD_OK;
 }
 
-void drv_enable(void) // enable the DRV8323 driver and wait for it to be ready
+bool drv_enable(uint8_t *bad_addr)
 {
     HAL_GPIO_WritePin(DRV_EN_GPIO_Port, DRV_EN_Pin, GPIO_PIN_SET);
     HAL_Delay(DRV_T_READY_MS);
     enabled = true;
+
+    if (!drv_configure(bad_addr)) // sleep reset all registers to defaults (SLVSDJ3 8.5.1.1)
+    {
+        drv_disable();
+        return false;
+    }
+    return true;
 }
 
 void drv_disable(void) // turn off PWM outputs first, then disable the DRV8323 driver
@@ -108,6 +115,10 @@ bool drv_read(uint8_t addr, uint16_t *data)
     }
     uint16_t rx;
     if (!spi_xfer16((uint16_t)(DRV_FRAME_READ | ((uint32_t)addr << DRV_ADDR_SHIFT)), &rx)) // send read command and receive data
+    {
+        return false;
+    }
+    if (!enabled) // disabled by a fault during the frame: rx may be all ones from a sleeping DRV
     {
         return false;
     }

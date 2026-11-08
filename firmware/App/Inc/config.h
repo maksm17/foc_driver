@@ -21,6 +21,11 @@
 #define NTC_RAW_MIN  20U   // below: NTC shorted
 #define NTC_RAW_MAX  4075U // above: NTC open
 
+#define PROT_VBUS_MIN       15.0f  // [V] below: undervoltage (6S LiPo empty = 18 V, brief 7)
+#define PROT_VBUS_MAX       28.0f  // [V] above: overvoltage, e.g. regen braking (6S full = 25.2 V, TVS 28 V)
+#define PROT_TEMP_MAX       100.0f // [C] NTC near MOSFETs, above: shutdown (brief 7)
+#define PROT_LIMIT_DEBOUNCE_MS 2U  // limit must be violated this long before trip (filters single noisy ADC samples)
+
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
@@ -33,7 +38,7 @@
 #define DRV_CFG_DRIVER  0x000U // PWM_MODE = 00: 6x PWM, all protections on
 #define DRV_CFG_GATE_HS 0x3BBU // LOCK = 011 unlocked, IDRIVEP_HS = 440 mA, IDRIVEN_HS = 880 mA
 #define DRV_CFG_GATE_LS 0x7BBU // CBC = 1, TDRIVE = 4 us, IDRIVEP_LS = 440 mA, IDRIVEN_LS = 880 mA
-#define DRV_CFG_OCP     0x155U // TRETRY = 4 ms, DEAD_TIME = 100 ns, OCP_MODE = auto retry, OCP_DEG = 4 us, VDS_LVL = 0.45 V (~250 A at 1.8 mOhm)
+#define DRV_CFG_OCP     0x115U // TRETRY = 4 ms (unused), DEAD_TIME = 100 ns, OCP_MODE = latched (FAULT bits kept until CLR_FLT or sleep), OCP_DEG = 4 us, VDS_LVL = 0.45 V (~250 A at 1.8 mOhm)
 #define DRV_CFG_CSA     0x2C0U // VREF_DIV = 1 (zero current = VREF/2), CSA_GAIN = 40 V/V, SEN_LVL = 0.25 V
 
 #endif // CONFIG_H

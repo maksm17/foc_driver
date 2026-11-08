@@ -5,6 +5,7 @@
 #include "adc.h"
 #include "pwm.h"
 #include "drv8323.h"
+#include "protection.h"
 #include <stdio.h>
 
 static void module_status_handler(const char* module_name, mod_status_t status)
@@ -44,12 +45,16 @@ void app_init(void)
     status = drv_init(); // checks SPI setup only, DRV_EN stays 0
     module_status_handler("drv8323", status);
 
+    status = protection_init(); // EXTI is already on since MX_GPIO_Init, a fault before this is latched too
+    module_status_handler("protection", status);
+
     status = cli_init(); // last: prints the first prompt
     module_status_handler("cli", status);
 }
 
 void app_loop(void)
 {
+    protection_poll(); // first: saves DRV fault registers, then DRV_EN = 0
     board_poll();
     cli_poll();
 }
