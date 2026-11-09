@@ -56,6 +56,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/drv8323.c
     ${CMAKE_SOURCE_DIR}/App/Src/protection.c
     ${CMAKE_SOURCE_DIR}/App/Src/watchdog.c
+    ${CMAKE_SOURCE_DIR}/App/Src/timing.c
+    ${CMAKE_SOURCE_DIR}/App/Src/foc.c
+    ${CMAKE_SOURCE_DIR}/App/Src/angle.c
+    ${CMAKE_SOURCE_DIR}/App/Src/cordic.c
 )
 
 # Add include paths

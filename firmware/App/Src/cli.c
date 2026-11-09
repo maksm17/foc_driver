@@ -3,6 +3,10 @@
 #include "adc_sense.h"
 #include "drv8323.h"
 #include "protection.h"
+#include "angle.h"
+#include "cordic.h"
+#include "foc.h"
+#include "timing.h"
 #include "board.h"
 #include "config.h"
 #include "uart.h"
@@ -34,6 +38,32 @@ static void cmd_drv(int argc, char **argv);
 static void cmd_fault(int argc, char **argv);
 static void print_sources(uint32_t sources);
 static void cmd_hang(int argc, char **argv);
+static void bench_cordic_error(void)
+{
+    float max_err = 0.0f;
+
+    for (uint32_t counts = 0U; counts < ANGLE_COUNTS; counts += BENCH_ERR_STEP)
+    {
+        float s;
+        float c;
+        cordic_sincos((uint16_t)counts, &s, &c);
+        float rad = angle_to_rad((uint16_t)counts);
+        float es = fabsf(s - sinf(rad));
+        float ec = fabsf(c - cosf(rad));
+        if (es > max_err)
+        {
+            max_err = es;
+        }
+        if (ec > max_err)
+        {
+            max_err = ec;
+        }
+    }
+
+    printf("  cordic max error vs sinf/cosf: %lu e-7\n", (unsigned long)(max_err * 1.0e7f));
+}
+
+static void cmd_bench(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -46,6 +76,7 @@ static const cli_cmd_t commands[] = {
     { "drv",    cmd_drv,    "drv on|off|regs|config" },
     { "fault",  cmd_fault,  "fault [clear]" },
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
+    { "bench",  cmd_bench,  "time math functions in CPU cycles" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -383,6 +414,79 @@ static void cmd_hang(int argc, char **argv)
     for (;;)
     {
     }
+}
+
+#define BENCH_STEP_RAD (6.28318531f / (float)BENCH_RUNS)
+
+static volatile float bench_in;
+static volatile float bench_out;
+static volatile uint16_t bench_counts;
+
+static void bench_empty(void)
+{
+}
+
+static void bench_sincos(void)
+{
+    float x = bench_in;
+    bench_out = sinf(x) + cosf(x);
+}
+
+static void bench_cordic(void)
+{
+    float s;
+    float c;
+    cordic_sincos(bench_counts, &s, &c);
+    bench_out = s + c;
+}
+
+static void bench_park(void)
+{
+    foc_ab_t ab = { bench_in, 0.5f };
+    foc_dq_t dq = foc_park(ab, 0.6f, 0.8f);
+    bench_out = dq.d + dq.q;
+}
+
+static void bench_one(const char *name, void (*fn)(void))
+{
+    uint32_t min = UINT32_MAX;
+    uint32_t max = 0U;
+
+    for (uint32_t i = 0U; i < BENCH_RUNS; i++)
+    {
+        bench_in = (float)i * BENCH_STEP_RAD;
+        bench_counts = (uint16_t)(i * ANGLE_COUNTS / BENCH_RUNS);
+        uint32_t t = timing_now();
+        fn();
+        uint32_t c = timing_since(t);
+        if (c < min)
+        {
+            min = c;
+        }
+        if (c > max)
+        {
+            max = c;
+        }
+    }
+
+    printf("  %-8s min %5lu cyc %6lu ns   max %5lu cyc\n", name,
+           (unsigned long)min, (unsigned long)timing_to_ns(min), (unsigned long)max);
+}
+
+static void cmd_bench(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+#ifdef __OPTIMIZE__
+    printf("optimized build, %u runs each\n", (unsigned)BENCH_RUNS);
+#else
+    printf("-O0 build (Debug), %u runs each, numbers are pessimistic\n", (unsigned)BENCH_RUNS);
+#endif
+    bench_one("empty", bench_empty);
+    bench_one("sin+cos", bench_sincos);
+    bench_one("cordic", bench_cordic);
+    bench_one("park", bench_park);
+    bench_cordic_error();
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

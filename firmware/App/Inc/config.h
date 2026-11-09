@@ -29,6 +29,12 @@
 #define WDG_LSI_HZ     32000U // IWDG clock, LSI nominal (DS12589: about +-8 %)
 #define WDG_TIMEOUT_MS 200U   // brief: 10..50 ms; 200 ms while printf blocks the loop (UART TX without DMA)
 
+#define BENCH_RUNS 100U // cli bench: calls per measured function, angles spread over one turn
+
+#define BENCH_ERR_STEP 16U // cli bench: angle step [counts] when comparing cordic with sinf/cosf
+
+#define CORDIC_PRECISION 6U // CSR.PRECISION: iterations / 4, RM0440 CORDIC chapter (precision table)
+
 #define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
 
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz

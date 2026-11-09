@@ -6,6 +6,8 @@
 #include "pwm.h"
 #include "drv8323.h"
 #include "protection.h"
+#include "cordic.h"
+#include "timing.h"
 #include "watchdog.h"
 #include <stdio.h>
 
@@ -40,6 +42,12 @@ void app_init(void)
 
     status = uart_init();
     module_status_handler("uart", status);
+
+    status = timing_init();
+    module_status_handler("timing", status);
+
+    status = cordic_init();
+    module_status_handler("cordic", status);
 
     status = adc_init();
     module_status_handler("adc", status);
