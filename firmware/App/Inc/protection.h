@@ -22,7 +22,7 @@ bool protection_nfault_active(void);
 bool protection_clear(void);
 uint32_t protection_check_limits(void);
 
-bool protection_drv_on(uint8_t *bad_addr);
+bool protection_drv_on(uint8_t *bad_addr); // the only way to turn the DRV on: checks faults and limits first
 void protection_drv_off(void);
 bool protection_drv_faults(uint16_t *fault1, uint16_t *fault2);
 

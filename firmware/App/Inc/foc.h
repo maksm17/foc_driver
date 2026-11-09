@@ -2,20 +2,20 @@
 #define FOC_H
 
 typedef struct {
-    float alpha;
-    float beta;
+    float alpha; // along phase A
+    float beta;  // 90 deg ahead of alpha
 } foc_ab_t;
 
 typedef struct {
-    float d;
-    float q;
+    float d; // along the rotor magnet (no torque)
+    float q; // across the magnet (torque)
 } foc_dq_t;
 
 typedef struct {
     float a;
     float b;
     float c;
-} foc_duty_t;
+} foc_duty_t; // duty per phase, 0..1
 
 foc_ab_t foc_clarke(float ia, float ib, float ic);
 foc_dq_t foc_park(foc_ab_t ab, float sin_th, float cos_th);

@@ -6,7 +6,8 @@
 
 #include "status.h"
 
-#define DRV_REG_FAULT1   0x0U 
+// register addresses, SLVSDJ3 Table 8-10
+#define DRV_REG_FAULT1   0x0U
 #define DRV_REG_FAULT2   0x1U
 #define DRV_REG_DRIVER   0x2U
 #define DRV_REG_GATE_HS  0x3U

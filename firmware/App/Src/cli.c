@@ -38,31 +38,6 @@ static void cmd_drv(int argc, char **argv);
 static void cmd_fault(int argc, char **argv);
 static void print_sources(uint32_t sources);
 static void cmd_hang(int argc, char **argv);
-static void bench_cordic_error(void)
-{
-    float max_err = 0.0f;
-
-    for (uint32_t counts = 0U; counts < ANGLE_COUNTS; counts += BENCH_ERR_STEP)
-    {
-        float s;
-        float c;
-        cordic_sincos((uint16_t)counts, &s, &c);
-        float rad = angle_to_rad((uint16_t)counts);
-        float es = fabsf(s - sinf(rad));
-        float ec = fabsf(c - cosf(rad));
-        if (es > max_err)
-        {
-            max_err = es;
-        }
-        if (ec > max_err)
-        {
-            max_err = ec;
-        }
-    }
-
-    printf("  cordic max error vs sinf/cosf: %lu e-7\n", (unsigned long)(max_err * 1.0e7f));
-}
-
 static void cmd_bench(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
@@ -416,13 +391,16 @@ static void cmd_hang(int argc, char **argv)
     }
 }
 
+/* bench: how many CPU cycles math functions take.
+ * volatile in/out: otherwise the compiler precomputes or deletes the work and we measure 0. */
+
 #define BENCH_STEP_RAD (6.28318531f / (float)BENCH_RUNS)
 
 static volatile float bench_in;
 static volatile float bench_out;
 static volatile uint16_t bench_counts;
 
-static void bench_empty(void)
+static void bench_empty(void) // cost of the call itself, subtract it from the others
 {
 }
 
@@ -447,6 +425,7 @@ static void bench_park(void)
     bench_out = dq.d + dq.q;
 }
 
+// min = clean time (an interrupt can only make it longer), max = worst case
 static void bench_one(const char *name, void (*fn)(void))
 {
     uint32_t min = UINT32_MAX;
@@ -471,6 +450,32 @@ static void bench_one(const char *name, void (*fn)(void))
 
     printf("  %-8s min %5lu cyc %6lu ns   max %5lu cyc\n", name,
            (unsigned long)min, (unsigned long)timing_to_ns(min), (unsigned long)max);
+}
+
+// largest difference CORDIC vs sinf/cosf, printed in units of 1e-7 (printf has no %f)
+static void bench_cordic_error(void)
+{
+    float max_err = 0.0f;
+
+    for (uint32_t counts = 0U; counts < ANGLE_COUNTS; counts += BENCH_ERR_STEP)
+    {
+        float s;
+        float c;
+        cordic_sincos((uint16_t)counts, &s, &c);
+        float rad = angle_to_rad((uint16_t)counts);
+        float es = fabsf(s - sinf(rad));
+        float ec = fabsf(c - cosf(rad));
+        if (es > max_err)
+        {
+            max_err = es;
+        }
+        if (ec > max_err)
+        {
+            max_err = ec;
+        }
+    }
+
+    printf("  cordic max error vs sinf/cosf: %lu e-7\n", (unsigned long)(max_err * 1.0e7f));
 }
 
 static void cmd_bench(int argc, char **argv)

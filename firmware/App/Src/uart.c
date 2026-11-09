@@ -2,6 +2,9 @@
 #include "config.h"
 #include "main.h"
 
+// USART2 receive: the ISR puts bytes into a ring buffer, the main loop takes them out.
+// Sending goes through printf -> retarget.c.
+
 _Static_assert((UART_RX_BUF_SIZE & (UART_RX_BUF_SIZE - 1U)) == 0U,
                "UART_RX_BUF_SIZE must be a power of two");
 
@@ -84,3 +87,16 @@ bool uart_take_overflow(void) // counter instead of flag: one writer per variabl
     rx_drop_seen = count;
     return true;
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Register legend
+ * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
+ * FIFO is off (CubeMX), so read the "[alternate]" versions of CR1 and ISR.
+ *
+ * USART2->CR1   40.8.2   p. 1743   UE = USART on; RXNEIE = interrupt when a byte arrives
+ * USART2->ISR   40.8.10  p. 1764   flags: RXNE = byte waiting; ORE/FE/NE/PE = errors
+ * USART2->ICR   40.8.11  p. 1769   write 1 to clear an error flag
+ * USART2->RDR   40.8.12  p. 1771   received byte; reading it clears RXNE
+ *
+ * Chapter 40 USART/UART, p. 1689.
+ * --------------------------------------------------------------------------------------------- */

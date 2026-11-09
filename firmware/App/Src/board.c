@@ -2,12 +2,14 @@
 #include "config.h"
 #include "main.h"
 
+// Board pins: safe state at start, LED. Through HAL, nothing here is time critical.
+
 static bool led_blinking = true;
 
 mod_status_t board_init(void)
 {
-    HAL_GPIO_WritePin(DRV_EN_GPIO_Port,   DRV_EN_Pin,   GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(CAN_STBY_GPIO_Port, CAN_STBY_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(DRV_EN_GPIO_Port,   DRV_EN_Pin,   GPIO_PIN_RESET); // DRV asleep: bridge cannot switch
+    HAL_GPIO_WritePin(CAN_STBY_GPIO_Port, CAN_STBY_Pin, GPIO_PIN_RESET); // 0 = CAN transceiver on
     return MOD_OK;
 }
 

@@ -2,27 +2,29 @@
 
 #include "main.h"
 
-static uint32_t overhead; // cycles taken by timing_now() + timing_since() themselves, subtracted from every result
+// Stopwatch in CPU clock cycles (170 per us): t = timing_now(); ...code...; n = timing_since(t);
 
-mod_status_t timing_init(void) // enable the CPU cycle counter (DWT, inside the Cortex-M4 core)
+static uint32_t overhead; // cost of the measurement itself, subtracted from every result
+
+mod_status_t timing_init(void) // start the cycle counter (part of the ARM core, not an ST peripheral)
 {
-    if ((DWT->CTRL & DWT_CTRL_NOCYCCNT_Msk) != 0U) // NOCYCCNT = 1: this core has no cycle counter (optional in ARMv7-M)
+    if ((DWT->CTRL & DWT_CTRL_NOCYCCNT_Msk) != 0U) // this core has no cycle counter (it is optional in ARM)
     {
         return MOD_FAIL;
     }
 
-    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; // main switch of the DWT block; a debugger usually sets it, without one we must; |= keeps the debugger bits
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; // main switch of DWT; |= keeps the debugger bits
     DWT->CYCCNT = 0U;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk; // start the cycle counter
 
     overhead = 0U;
     uint32_t t = timing_now();
-    overhead = timing_since(t); // measure the overhead
+    overhead = timing_since(t); // tare: measure "nothing"
 
     return MOD_OK;
 }
 
-uint32_t timing_now(void) 
+uint32_t timing_now(void)
 {
     return DWT->CYCCNT;
 }
@@ -30,24 +32,22 @@ uint32_t timing_now(void)
 uint32_t timing_since(uint32_t start)
 {
     uint32_t d = DWT->CYCCNT - start;
-    return (d > overhead) ? (d - overhead) : 0U; // never below 0: unsigned would wrap to ~4 billion
+    return (d > overhead) ? (d - overhead) : 0U; // unsigned cannot go below 0, it would wrap to ~4 billion
 }
 
-uint32_t timing_to_ns(uint32_t cycles)
+uint32_t timing_to_ns(uint32_t cycles) // ok up to ~25 ms, above that cycles * 1000 overflows
 {
     return cycles * 1000U / (SystemCoreClock / 1000000U);
 }
 
 /* ---------------------------------------------------------------------------------------------
  * Register legend
- * These are ARM core registers, not ST peripherals, so they are NOT in RM0440.
- * Doc: ARMv7-M Architecture Reference Manual (ARM DDI 0403), search the PDF for the name in [brackets]
- * https://developer.arm.com/documentation/ddi0403/latest/
+ * ARM core registers, so NOT in RM0440. Doc: ARMv7-M Architecture Reference Manual (ARM DDI 0403),
+ * not in datasheets/ yet: https://developer.arm.com/documentation/ddi0403/latest/
  *
- * CoreDebug->DEMCR [DEMCR]       debug control; bit TRCENA = main switch of DWT (and ITM)
- * DWT->CTRL        [DWT_CTRL]    DWT settings; bit CYCCNTENA = start cycle counter,
- *                                bit NOCYCCNT (read only) = 1 if this core has no cycle counter
- * DWT->CYCCNT      [DWT_CYCCNT]  the cycle counter itself, +1 every CPU clock, 32 bit, wraps every ~25 s
+ * CoreDebug->DEMCR   DEMCR        debug control; bit TRCENA = main switch of DWT
+ * DWT->CTRL          DWT_CTRL     bit CYCCNTENA = start counter; bit NOCYCCNT (read only) = no counter here
+ * DWT->CYCCNT        DWT_CYCCNT   the counter, +1 every CPU clock, 32 bit, wraps every ~25 s
  *
- * Chapter: [The Data Watchpoint and Trace unit] (DWT), DEMCR in the debug chapter.
+ * Chapter: "The Data Watchpoint and Trace unit" (DWT); DEMCR in the debug chapter.
  * --------------------------------------------------------------------------------------------- */

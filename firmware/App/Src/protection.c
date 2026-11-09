@@ -10,27 +10,30 @@
 
 #define NFAULT_EXTI_LINE ((uint32_t)DRV_NFAULT_Pin) // GPIO pin n = EXTI line n, same bit
 
+// Any fault: MOE = 0 at once and the fault stays latched until "fault clear".
+// nFAULT: only MOE = 0 in the interrupt; protection_poll() reads the DRV registers, then DRV_EN = 0.
+
 static volatile uint32_t tripped; // which faults happened, one bit per source, 0 = no fault
 static volatile bool nfault_unread; // drv has a fault, but we haven't read the registers yet
-static uint16_t saved_fault1; //copy of 0x00 drv register
-static uint16_t saved_fault2; //copy of 0x01 drv register
-static bool saved_valid; // if the copy saved is valid
+static uint16_t saved_fault1; // copy of DRV register 0x00
+static uint16_t saved_fault2; // copy of DRV register 0x01
+static bool saved_valid; // copies above are real
 static bool limit_bad; // a limit is violated right now while DRV is on
 static uint32_t limit_bad_since_ms;
 
-static uint32_t irq_save(void) // disable interrupts and return previous state, to be restored with irq_restore()
+static uint32_t irq_save(void) // interrupts off, returns the old state for irq_restore()
 {
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
     return primask;
 }
 
-static void irq_restore(uint32_t primask) // restore previous interrupt state, as returned by irq_save()
+static void irq_restore(uint32_t primask)
 {
     __set_PRIMASK(primask);
 }
 
-static void nfault_irq_enable(bool on) // enable or disable EXTI interrupt for DRV nFAULT pin
+static void nfault_irq_enable(bool on) // nFAULT interrupt on/off (EXTI mask)
 {
     uint32_t primask = irq_save();
     if (on)
@@ -44,19 +47,19 @@ static void nfault_irq_enable(bool on) // enable or disable EXTI interrupt for D
     irq_restore(primask);
 }
 
-static void nfault_irq_clear_pending(void) // forget an nFAULT edge that was remembered while masked (EXTI PR1 + NVIC)
+static void nfault_irq_clear_pending(void) // forget an edge remembered while masked
 {
     EXTI->PR1 = NFAULT_EXTI_LINE;
     NVIC_ClearPendingIRQ(DRV_NFAULT_EXTI_IRQn);
 }
 
-static void drv_power_off(void) // mask nFAULT first: DRV pulls it low while going to sleep (fake fault), then MOE = 0 and DRV_EN = 0
+static void drv_power_off(void) // mask first: DRV pulls nFAULT low when going to sleep (fake fault)
 {
     nfault_irq_enable(false);
     drv_disable();
 }
 
-mod_status_t protection_init(void) // DRV sleeps since reset, so any earlier nFAULT edge was wake-up noise: mask and clear all
+mod_status_t protection_init(void) // DRV sleeps since reset: any earlier nFAULT edge was noise
 {
     nfault_irq_enable(false);
     nfault_irq_clear_pending();
@@ -67,15 +70,15 @@ mod_status_t protection_init(void) // DRV sleeps since reset, so any earlier nFA
     return MOD_OK;
 }
 
-void protection_trip(uint32_t sources) // turn off pwm and save the fault source 
+void protection_trip(uint32_t sources) // MOE = 0 at once, remember the source until fault clear
 {
     pwm_outputs_off();
 
     if ((sources & PROT_SRC_NFAULT) != 0U)
     {
-        nfault_unread = true; // DRV_EN stays 1: sleep would erase the fault registers, protection_poll reads them first
+        nfault_unread = true; // DRV_EN stays 1: sleep would erase the fault registers
     }
-    if ((sources & ~PROT_SRC_NFAULT) != 0U) // any other source: nothing to read from DRV, sleep now
+    if ((sources & ~PROT_SRC_NFAULT) != 0U) // other sources: nothing to read, sleep now
     {
         drv_power_off();
     }
@@ -115,7 +118,7 @@ uint32_t protection_check_limits(void)
     return bad;
 }
 
-static void limits_poll(void)
+static void limits_poll(void) // limits count only while DRV is on, and must stay bad PROT_LIMIT_DEBOUNCE_MS
 {
     uint32_t bad = protection_check_limits();
     if (!drv_is_enabled() || bad == 0U)
@@ -137,7 +140,7 @@ static void limits_poll(void)
     }
 }
 
-void protection_poll(void) // read fault registers and go sleep
+void protection_poll(void) // call first in app_loop: read DRV fault registers, then sleep
 {
     limits_poll();
 
@@ -157,12 +160,12 @@ uint32_t protection_tripped(void)
     return tripped;
 }
 
-bool protection_nfault_active(void) // return true if DRV nFAULT pin is low, false if high
+bool protection_nfault_active(void) // true = pin low = fault
 {
     return (DRV_NFAULT_GPIO_Port->IDR & DRV_NFAULT_Pin) == 0U;
 }
 
-bool protection_clear(void) // clear only if fault registers are already saved and DRV is off; clearing never turns anything on
+bool protection_clear(void) // only when registers are saved and DRV is off; never turns anything on
 {
     bool ok = false;
 
@@ -204,17 +207,30 @@ void protection_drv_off(void)
     drv_power_off();
 }
 
-bool protection_drv_faults(uint16_t *fault1, uint16_t *fault2) // false if there was no nFAULT yet or the SPI read failed
+bool protection_drv_faults(uint16_t *fault1, uint16_t *fault2) // false = no nFAULT yet or SPI read failed
 {
     *fault1 = saved_fault1;
     *fault2 = saved_fault2;
     return saved_valid;
 }
 
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) // called by HAL_GPIO_EXTI_IRQHandler (stm32g4xx_hal_gpio.c) from EXTI9_5_IRQHandler
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) // HAL calls it from EXTI9_5_IRQHandler
 {
     if (GPIO_Pin == DRV_NFAULT_Pin)
     {
         protection_trip(PROT_SRC_NFAULT);
     }
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Register legend
+ * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
+ *
+ * EXTI->IMR1               15.5.1  p. 446   interrupt mask: 1 = line may interrupt
+ * EXTI->PR1                15.5.6  p. 449   pending edges; write 1 to forget one
+ * DRV_NFAULT_GPIO->IDR     9.4.5   p. 357   pin input levels
+ * PRIMASK, NVIC            ARM core (CMSIS __disable_irq, NVIC_ClearPendingIRQ), not in RM0440:
+ *                          Cortex-M4 programming manual PM0214
+ *
+ * Chapter 15 Extended interrupts and events controller (EXTI), p. 441.
+ * --------------------------------------------------------------------------------------------- */

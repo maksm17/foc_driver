@@ -4,6 +4,8 @@
 
 #define INV_SQRT3 0.57735027f
 
+// PI controllers and the current loop, no HAL (tested on PC). Theory: docs/FOC_MATEMATYKA.md
+
 static float clamp(float x, float lo, float hi)
 {
     if (x < lo) {
@@ -18,7 +20,7 @@ static float clamp(float x, float lo, float hi)
 void pi_init(pi_t *pi, float kp, float ki, float ts)
 {
     pi->kp = kp;
-    pi->ki_ts = ki * ts;
+    pi->ki_ts = ki * ts; // once here, not in every ISR
     pi->integral = 0.0f;
 }
 
@@ -29,7 +31,7 @@ void pi_reset(pi_t *pi)
 
 float pi_update(pi_t *pi, float error, float limit)
 {
-    pi->integral = clamp(pi->integral + pi->ki_ts * error, -limit, limit);
+    pi->integral = clamp(pi->integral + pi->ki_ts * error, -limit, limit); // anti-windup: never past the limit
     return clamp(pi->kp * error + pi->integral, -limit, limit);
 }
 
@@ -41,7 +43,7 @@ void cur_loop_init(cur_loop_t *cl, float kp, float ki, float ts, float max_mod)
     cur_loop_reset(cl);
 }
 
-void cur_loop_reset(cur_loop_t *cl)
+void cur_loop_reset(cur_loop_t *cl) // before every bridge start: an old integral = current jump
 {
     pi_reset(&cl->pi_d);
     pi_reset(&cl->pi_q);
@@ -56,10 +58,10 @@ foc_duty_t cur_loop_update(cur_loop_t *cl, const cur_in_t *in)
     foc_ab_t i_ab = foc_clarke(in->ia, in->ib, in->ic);
     cl->i = foc_park(i_ab, in->sin_th, in->cos_th);
 
-    float v_max = cl->max_mod * in->vbus * INV_SQRT3;
+    float v_max = cl->max_mod * in->vbus * INV_SQRT3; // most the bridge can make (SVPWM)
     cl->v.d = pi_update(&cl->pi_d, in->id_ref - cl->i.d, v_max);
 
-    float vq_room = v_max * v_max - cl->v.d * cl->v.d;
+    float vq_room = v_max * v_max - cl->v.d * cl->v.d; // d goes first, q gets the rest of the circle
     float vq_max = (vq_room > 0.0f) ? sqrtf(vq_room) : 0.0f;
     cl->v.q = pi_update(&cl->pi_q, in->iq_ref - cl->i.q, vq_max);
 

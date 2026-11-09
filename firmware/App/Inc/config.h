@@ -33,7 +33,7 @@
 
 #define BENCH_ERR_STEP 16U // cli bench: angle step [counts] when comparing cordic with sinf/cosf
 
-#define CORDIC_PRECISION 6U // CSR.PRECISION: iterations / 4, RM0440 CORDIC chapter (precision table)
+#define CORDIC_PRECISION 6U // CORDIC cycles per sin/cos, 4 iterations each (RM0440 Table 118, p. 471)
 
 #define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
 

@@ -11,6 +11,8 @@
 #include "watchdog.h"
 #include <stdio.h>
 
+// Start-up order and the main loop. main.c calls only app_init() and app_loop().
+
 static void module_status_handler(const char* module_name, mod_status_t status)
 {
     switch (status)

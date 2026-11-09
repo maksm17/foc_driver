@@ -2,6 +2,7 @@
 
 extern UART_HandleTypeDef huart2;
 
+// printf ends here. Blocking: ~87 us per byte at 115200 baud.
 int _write(int file, char *ptr, int len)
 {
     (void)file;
