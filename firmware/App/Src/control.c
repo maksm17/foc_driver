@@ -4,7 +4,7 @@
 
 #define INV_SQRT3 0.57735027f
 
-// PI controllers and the current loop, no HAL (tested on PC). Theory: docs/FOC_MATEMATYKA.md
+// PI controllers and the current loop, no HAL (tested on PC)
 
 static float clamp(float x, float lo, float hi)
 {

@@ -5,7 +5,9 @@
 #include "adc.h"
 #include "pwm.h"
 #include "drv8323.h"
+#include "encoder_mt6701.h"
 #include "protection.h"
+#include "spi_bus.h"
 #include "cordic.h"
 #include "timing.h"
 #include "watchdog.h"
@@ -57,8 +59,14 @@ void app_init(void)
     status = pwm_init(); // after adc: starts TRGO2 triggers
     module_status_handler("pwm", status);
 
-    status = drv_init(); // checks SPI setup only, DRV_EN stays 0
+    status = spi_bus_init(); // before drv and encoder: SPI1 set to DRV mode
+    module_status_handler("spi_bus", status);
+
+    status = drv_init(); // DRV_EN stays 0
     module_status_handler("drv8323", status);
+
+    status = enc_init(); // FAIL without the chip or with a wrong SPI mode (bad CRC)
+    module_status_handler("encoder", status);
 
     status = protection_init(); // EXTI is already on since MX_GPIO_Init, a fault before this is latched too
     module_status_handler("protection", status);

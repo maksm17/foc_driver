@@ -40,6 +40,14 @@ uint32_t timing_to_ns(uint32_t cycles) // ok up to ~25 ms, above that cycles * 1
     return cycles * 1000U / (SystemCoreClock / 1000000U);
 }
 
+void timing_delay_cycles(uint32_t n)
+{
+    uint32_t start = DWT->CYCCNT;
+    while ((DWT->CYCCNT - start) < n)
+    {
+    }
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Register legend
  * ARM core registers, so NOT in RM0440. Doc: ARMv7-M Architecture Reference Manual (ARM DDI 0403),

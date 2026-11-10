@@ -35,6 +35,10 @@
 
 #define CORDIC_PRECISION 6U // CORDIC cycles per sin/cos, 4 iterations each (RM0440 Table 118, p. 471)
 
+#define ENC_POWER_UP_MS     2U  // MT6701 TPwrUp <= 1 ms after power on (datasheet p. 6); HAL tick +-1 ms
+#define ENC_CS_SETUP_CYCLES 20U // MT6701 TL >= 100 ns (CS low -> first clock edge) = 17 cycles at 170 MHz
+#define ENC_CS_HOLD_CYCLES  20U // MT6701 TH >= 0.5 clock period = 94 ns at 5.3 MHz = 16 cycles
+
 #define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
 
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
@@ -42,7 +46,7 @@
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
 #define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz
 #define DRV_CS_GAP_CYCLES  70U // t_HI_nSCS >= 400 ns = 68 cycles at 170 MHz
-#define DRV_SPI_TIMEOUT    1000U // busy-wait loops for one 16-bit frame (~3 us at 5.3 MHz)
+#define SPI_BUS_TIMEOUT    1000U // busy-wait loops for one SPI frame or for the bus to go idle
 
 // DRV8323 configuration written by drv_configure(), fields verified in SLVSDJ3 Tables 8-15..8-19
 // reset defaults: 0x02 = 0x000, 0x03 = 0x3FF, 0x04 = 0x7FF, 0x05 = 0x159, 0x06 = 0x283

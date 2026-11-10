@@ -3,8 +3,10 @@
 #include "config.h"
 #include "main.h"
 #include "pwm.h"
+#include "spi_bus.h"
+#include "timing.h"
 
-// DRV8323 gate driver over SPI1: 16-bit frames, mode 1, CS by hand.
+// DRV8323 gate driver over SPI1 (shared, see spi_bus): 16-bit frames, mode 1, CS by hand.
 // While DRV_EN = 0 it sleeps: SPI does not answer and all registers are lost.
 
 #define DRV_FRAME_READ   (1U << 15) // bit 15: 1 = read, 0 = write
@@ -29,57 +31,24 @@ static const drv_reg_value_t drv_config[] = {
 
 #define DRV_CONFIG_COUNT (sizeof(drv_config) / sizeof(drv_config[0]))
 
-static void delay_cycles(uint32_t n) // busy wait for at least n CPU cycles
-{
-    while (n-- > 0U)
-    {
-        __NOP();
-    }
-}
-
 static bool spi_xfer16(uint16_t tx, uint16_t *rx)
 {
-    while ((SPI1->SR & SPI_SR_RXNE) != 0U) // throw away old data
-    {
-        (void)SPI1->DR;
-    }
+    uint32_t lock = spi_bus_lock(); // the whole CS-low part at once, the ADC interrupt waits ~4 us
+    bool ok = spi_bus_use(SPI_BUS_DRV); // clock to idle low before CS goes low (SLVSDJ3 8.5.1.1)
 
     DRV_CS_GPIO_Port->BSRR = (uint32_t)DRV_CS_Pin << 16; // CS low (upper half of BSRR = pin low)
-    delay_cycles(DRV_CS_EDGE_CYCLES); // t_SU_nSCS >= 50 ns
-
-    *(volatile uint16_t *)&SPI1->DR = tx; // 16-bit write = one frame (a 32-bit write would send two)
-
-    uint32_t t = DRV_SPI_TIMEOUT;
-    while ((SPI1->SR & SPI_SR_RXNE) == 0U && --t > 0U) // wait for the answer
-    {
-    }
-    bool ok = (t > 0U);
-    *rx = *(volatile uint16_t *)&SPI1->DR;
-
-    t = DRV_SPI_TIMEOUT;
-    while ((SPI1->SR & SPI_SR_BSY) != 0U && --t > 0U) // wait until the last bit is out
-    {
-    }
-
-    delay_cycles(DRV_CS_EDGE_CYCLES); // t_H_nSCS >= 50 ns
+    timing_delay_cycles(DRV_CS_EDGE_CYCLES); // t_SU_nSCS >= 50 ns
+    ok = spi_bus_xfer(tx, rx) && ok;
+    timing_delay_cycles(DRV_CS_EDGE_CYCLES); // t_H_nSCS >= 50 ns
     DRV_CS_GPIO_Port->BSRR = DRV_CS_Pin; // CS high
-    delay_cycles(DRV_CS_GAP_CYCLES); // t_HI_nSCS >= 400 ns between frames
 
-    return ok && (t > 0U);
+    spi_bus_unlock(lock);
+    timing_delay_cycles(DRV_CS_GAP_CYCLES); // t_HI_nSCS >= 400 ns between frames; outside the lock
+    return ok;
 }
 
-mod_status_t drv_init(void)
+mod_status_t drv_init(void) // SPI settings are checked by spi_bus_init, call it first
 {
-    uint32_t cr1 = SPI1->CR1;
-    uint32_t ds = (SPI1->CR2 & SPI_CR2_DS) >> SPI_CR2_DS_Pos; // data size - 1
-
-    if ((cr1 & SPI_CR1_MSTR) == 0U || (cr1 & SPI_CR1_CPOL) != 0U ||
-        (cr1 & SPI_CR1_CPHA) == 0U || ds != 15U)
-    {
-        return MOD_FAIL; // CubeMX must set: master, mode 1 (CPOL 0, CPHA 1), 16 bit
-    }
-
-    SPI1->CR1 |= SPI_CR1_SPE;
     enabled = false;
     return MOD_OK;
 }
@@ -160,10 +129,7 @@ bool drv_configure(uint8_t *bad_addr) // write every register and read it back; 
  * Register legend
  * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
  *
- * SPI1->CR1           42.9.1  p. 1874   MSTR = master; CPOL/CPHA = SPI mode; SPE = SPI on
- * SPI1->CR2           42.9.2  p. 1876   DS = frame size - 1 (15 = 16 bit)
- * SPI1->SR            42.9.3  p. 1878   RXNE = received data waiting; BSY = still sending
- * SPI1->DR            42.9.4  p. 1880   write = send, read = received data
+ * SPI1 registers: see spi_bus.c
  * DRV_CS_GPIO->BSRR   9.4.7   p. 357    write 1 to set (bits 0..15) or reset (bits 16..31) a pin
  *
  * DRV8323 datasheet SLVSDJ3D, ../foc_driver/docs/drv8323.pdf (page = footer):

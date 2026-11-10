@@ -60,6 +60,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/foc.c
     ${CMAKE_SOURCE_DIR}/App/Src/angle.c
     ${CMAKE_SOURCE_DIR}/App/Src/cordic.c
+    ${CMAKE_SOURCE_DIR}/App/Src/spi_bus.c
+    ${CMAKE_SOURCE_DIR}/App/Src/mt6701_frame.c
+    ${CMAKE_SOURCE_DIR}/App/Src/encoder_mt6701.c
 )
 
 # Add include paths

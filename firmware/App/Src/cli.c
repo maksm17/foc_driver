@@ -5,6 +5,7 @@
 #include "protection.h"
 #include "angle.h"
 #include "cordic.h"
+#include "encoder_mt6701.h"
 #include "foc.h"
 #include "timing.h"
 #include "board.h"
@@ -39,6 +40,7 @@ static void cmd_fault(int argc, char **argv);
 static void print_sources(uint32_t sources);
 static void cmd_hang(int argc, char **argv);
 static void cmd_bench(int argc, char **argv);
+static void cmd_enc(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -52,6 +54,7 @@ static const cli_cmd_t commands[] = {
     { "fault",  cmd_fault,  "fault [clear]" },
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
+    { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -492,6 +495,34 @@ static void cmd_bench(int argc, char **argv)
     bench_one("cordic", bench_cordic);
     bench_one("park", bench_park);
     bench_cordic_error();
+}
+
+static const char *const enc_status_names[] = {
+    [MT6701_OK]           = "OK",
+    [MT6701_CRC_BAD]      = "CRC BAD (frame damaged or wrong SPI mode)",
+    [MT6701_FIELD_STRONG] = "magnet too close",
+    [MT6701_FIELD_WEAK]   = "magnet too far or missing",
+    [MT6701_TRACK_LOST]   = "track lost",
+};
+
+static void cmd_enc(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    uint16_t angle = 0U;
+    uint32_t raw;
+    mt6701_status_t st = enc_read(&angle, &raw);
+
+    printf("raw 0x%06lX  %s\n", (unsigned long)raw, enc_status_names[st]); // raw shown: lets you see a 1-bit shift by eye
+    if (st != MT6701_CRC_BAD)
+    {
+        printf("angle %u / %lu = ", (unsigned)angle, (unsigned long)ANGLE_COUNTS);
+        print_tenths((float)angle * (360.0f / (float)ANGLE_COUNTS));
+        printf(" deg\n");
+    }
+    enc_stats_t s = enc_stats();
+    printf("reads %lu, crc bad %lu, field warnings %lu\n",
+           (unsigned long)s.reads, (unsigned long)s.crc_bad, (unsigned long)s.field_bad);
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

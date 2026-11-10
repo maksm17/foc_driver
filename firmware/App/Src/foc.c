@@ -1,6 +1,6 @@
 #include "foc.h"
 
-// FOC math, no HAL (tested on PC). Theory with pictures: docs/FOC_MATEMATYKA.md
+// FOC math, no HAL (tested on PC). 
 
 #define ONE_THIRD     0.33333333f
 #define INV_SQRT3     0.57735027f
