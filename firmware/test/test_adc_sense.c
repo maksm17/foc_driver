@@ -42,6 +42,11 @@ int main(void)
     check_near("vbus raw 1404 (6S full)", adc_to_vbus(1404), 25.20f, 0.02f);
     check_near("vbus raw 4095 (max)", adc_to_vbus(4095), 73.51f, 0.02f);
 
+    check_near("amps raw = offset", adc_to_amps(2048, 2048.0f), 0.0f, 0.0001f);
+    check_near("amps raw 2049 (1 LSB up)", adc_to_amps(2049, 2048.0f), -0.0201f, 0.0002f);
+    check_near("amps 100 LSB below offset", adc_to_amps(1948, 2048.0f), 2.015f, 0.005f);
+    check_near("amps fractional offset", adc_to_amps(2031, 2031.5f), 0.0101f, 0.0002f);
+
     check_temp("temp raw 2048 (~25 C)", 2048, 25.0f);
     check_temp("temp raw 267 (~100 C)", 267, 100.0f);
     check_temp("temp raw 20 (min valid)", 20, 224.9f);

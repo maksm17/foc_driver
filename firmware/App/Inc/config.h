@@ -11,6 +11,15 @@
 #define ADC_VREF      3.3f // reference voltage of the ADC [V] ( to measure )
 #define ADC_MAX_COUNT 4095U // 12-bit ADC, 0..4095
 
+#define CSA_GAIN     40.0f  // [V/V] must match CSA_GAIN in DRV_CFG_CSA
+#define SHUNT_OHM    0.001f // [Ohm] phase shunt resistor
+#define AMPS_PER_LSB (ADC_VREF / (float)ADC_MAX_COUNT / (CSA_GAIN * SHUNT_OHM)) // ~0.0201 A
+
+#define ADC_CUR_OFFSET_NOMINAL 2048.0f // zero current = VREF/2 (VREF_DIV = 1)
+#define ADC_CUR_OFFSET_TOL     150.0f  // [LSB] ~3 A; farther from nominal = CSA off or current flowing
+#define ADC_CAL_SAMPLES        1024U   // 51 ms at 20 kHz
+#define ADC_CAL_TIMEOUT_MS     100U    // must stay below WDG_TIMEOUT_MS (loop is blocked)
+
 #define VBUS_R_TOP 100000.0f // voltage divider top resistor [Ohm]
 #define VBUS_R_BOT 4700.0f // voltage divider bottom resistor [Ohm]
 

@@ -3,6 +3,7 @@
 #include "adc_sense.h"
 #include "drv8323.h"
 #include "protection.h"
+#include "pwm.h"
 #include "angle.h"
 #include "cordic.h"
 #include "encoder_mt6701.h"
@@ -41,6 +42,7 @@ static void print_sources(uint32_t sources);
 static void cmd_hang(int argc, char **argv);
 static void cmd_bench(int argc, char **argv);
 static void cmd_enc(int argc, char **argv);
+static void cmd_cur(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -55,6 +57,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
+    { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -523,6 +526,62 @@ static void cmd_enc(int argc, char **argv)
     enc_stats_t s = enc_stats();
     printf("reads %lu, crc bad %lu, field warnings %lu\n",
            (unsigned long)s.reads, (unsigned long)s.crc_bad, (unsigned long)s.field_bad);
+}
+
+static void cur_calibrate(void)
+{
+    if (!drv_is_enabled()) // asleep DRV: CSA off, ADC sees ~0 V instead of VREF/2
+    {
+        printf("ERR drv is off, run 'drv on' first\n");
+        return;
+    }
+    if (pwm_outputs_enabled()) // current may flow, offsets would include it
+    {
+        printf("ERR PWM outputs on (MOE = 1)\n");
+        return;
+    }
+    if (adc_calibrate_offsets() != MOD_OK)
+    {
+        printf("ERR calibration failed (no samples or offset > %d LSB from nominal), old offsets kept\n",
+               (int)ADC_CUR_OFFSET_TOL);
+        return;
+    }
+    printf("OK\n");
+}
+
+static void cmd_cur(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "cal") == 0)
+    {
+        cur_calibrate();
+        return;
+    }
+    if (argc != 1)
+    {
+        printf("usage: cur [cal]\n");
+        return;
+    }
+    if (adc_sample_count() == 0U)
+    {
+        printf("ERR no ADC samples (TIM1 trigger not running?)\n");
+        return;
+    }
+
+    static const char phase_names[ADC_PHASES] = { 'A', 'B', 'C' };
+    uint16_t raw[ADC_PHASES];
+    float amps[ADC_PHASES];
+    adc_raw_currents(raw);
+    adc_currents(amps); // next ISR sample, may differ from raw by one sample
+
+    float sum = 0.0f;
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        printf("%c: raw %4u  offset ", phase_names[i], (unsigned)raw[i]);
+        print_tenths(adc_current_offset(i));
+        printf("  %5ld mA\n", (long)lroundf(amps[i] * 1000.0f));
+        sum += amps[i];
+    }
+    printf("sum %ld mA (should be ~0: what flows in must flow out)\n", (long)lroundf(sum * 1000.0f));
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

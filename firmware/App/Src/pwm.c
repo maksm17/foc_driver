@@ -37,6 +37,11 @@ void pwm_outputs_off(void)
     TIM1->BDTR &= ~TIM_BDTR_MOE; // all PWM outputs off; must happen before DRV_EN = 0
 }
 
+bool pwm_outputs_enabled(void)
+{
+    return (TIM1->BDTR & TIM_BDTR_MOE) != 0U;
+}
+
 /* Register legend: RM0440 Rev 9 (datasheets/), chapter 29 TIM1
  * TIM1->ARR        p. 1263  period: counter goes 0 -> ARR -> 0
  * TIM1->BDTR       p. 1267  MOE = main switch of PWM outputs, AOE = auto MOE on

@@ -17,6 +17,11 @@ float adc_to_vbus(uint16_t raw)
     return u_adc * ((VBUS_R_TOP + VBUS_R_BOT) / VBUS_R_BOT); // undo the divider
 }
 
+float adc_to_amps(uint16_t raw, float offset)
+{
+    return -((float)raw - offset) * AMPS_PER_LSB;
+}
+
 bool adc_to_temp(uint16_t raw, float *temp_c)
 {
     if (raw < NTC_RAW_MIN || raw > NTC_RAW_MAX) {

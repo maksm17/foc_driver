@@ -12,4 +12,13 @@ uint16_t adc_raw_ntc(void); // read raw adc value for temperature sensor
 
 uint32_t adc_sample_count(void); // number of samples taken since boot
 
+#define ADC_PHASES 3U // index 0 = A, 1 = B, 2 = C
+
+// needs DRV awake (CSA works only with ENABLE = 1) and MOE = 0 (no current); blocks ~51 ms
+mod_status_t adc_calibrate_offsets(void);
+
+void adc_currents(float amps[ADC_PHASES]); // latest phase currents [A]
+void adc_raw_currents(uint16_t raw[ADC_PHASES]);
+float adc_current_offset(uint32_t phase); // [LSB]
+
 #endif // ADC_H

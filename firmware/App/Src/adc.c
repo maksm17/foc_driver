@@ -1,4 +1,6 @@
 #include "adc.h"
+#include "adc_sense.h"
+#include "config.h"
 #include "main.h"
 
 /*
@@ -15,6 +17,15 @@ extern ADC_HandleTypeDef hadc2; // measure I_C, VBUS, NTC
 static volatile uint16_t vbus_raw;
 static volatile uint16_t ntc_raw;
 static volatile uint32_t sample_count; // ~20000 per second while TIM1 runs
+
+static volatile uint16_t cur_raw[ADC_PHASES];
+static volatile float cur_amps[ADC_PHASES];
+static volatile float cur_offset[ADC_PHASES] = {
+    ADC_CUR_OFFSET_NOMINAL, ADC_CUR_OFFSET_NOMINAL, ADC_CUR_OFFSET_NOMINAL
+};
+
+static volatile uint32_t cal_left; // > 0: ISR adds samples to cal_sum
+static volatile uint32_t cal_sum[ADC_PHASES];
 
 mod_status_t adc_init(void)
 {
@@ -42,10 +53,100 @@ void ADC1_2_IRQHandler(void) // overrides weak symbol from startup file, name mu
     if ((ADC2->ISR & ADC_ISR_JEOS) != 0U) // vector shared by ADC1 and ADC2
     {
         ADC2->ISR = ADC_ISR_JEOS; // write 1 to clear; '=' not '|=', which would clear all flags
+
+        // ADC1 has 2 conversions, ADC2 has 3: when ADC2 is done, ADC1 is done too
+        uint16_t raw[ADC_PHASES] = {
+            (uint16_t)ADC1->JDR1, // I_A
+            (uint16_t)ADC1->JDR2, // I_B
+            (uint16_t)ADC2->JDR1, // I_C
+        };
         vbus_raw = (uint16_t)ADC2->JDR2;
         ntc_raw = (uint16_t)ADC2->JDR3;
+
+        for (uint32_t i = 0U; i < ADC_PHASES; i++)
+        {
+            cur_raw[i] = raw[i];
+            cur_amps[i] = adc_to_amps(raw[i], cur_offset[i]);
+            if (cal_left > 0U)
+            {
+                cal_sum[i] += raw[i];
+            }
+        }
+        if (cal_left > 0U)
+        {
+            cal_left--;
+        }
+
         sample_count++;
     }
+}
+
+mod_status_t adc_calibrate_offsets(void)
+{
+    if (sample_count == 0U)
+    {
+        return MOD_FAIL;
+    }
+
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        cal_sum[i] = 0U;
+    }
+    cal_left = ADC_CAL_SAMPLES; // last: from here the ISR starts summing
+
+    uint32_t start = HAL_GetTick();
+    while (cal_left > 0U)
+    {
+        if (HAL_GetTick() - start > ADC_CAL_TIMEOUT_MS)
+        {
+            cal_left = 0U;
+            return MOD_FAIL;
+        }
+    }
+
+    float avg[ADC_PHASES];
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        avg[i] = (float)cal_sum[i] / (float)ADC_CAL_SAMPLES;
+        float dev = avg[i] - ADC_CUR_OFFSET_NOMINAL; // check that the measured offset is not too far from the nominal value, which would indicate a problem with the measurement
+        if (dev > ADC_CUR_OFFSET_TOL || dev < -ADC_CUR_OFFSET_TOL)
+        {
+            return MOD_FAIL; // keep old offsets
+        }
+    }
+
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        cur_offset[i] = avg[i];
+    }
+    return MOD_OK;
+}
+
+void adc_currents(float amps[ADC_PHASES])
+{
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq(); // copy all 3 from the same ISR sample
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        amps[i] = cur_amps[i];
+    }
+    __set_PRIMASK(primask);
+}
+
+void adc_raw_currents(uint16_t raw[ADC_PHASES])
+{
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        raw[i] = cur_raw[i];
+    }
+    __set_PRIMASK(primask);
+}
+
+float adc_current_offset(uint32_t phase)
+{
+    return (phase < ADC_PHASES) ? cur_offset[phase] : 0.0f;
 }
 
 uint16_t adc_raw_vbus(void)
@@ -66,5 +167,7 @@ uint32_t adc_sample_count(void)
 /* Register legend: RM0440 Rev 9 (datasheets/), chapter 21 ADC
  * ADC2->ISR   p. 677  status flags, JEOS = sequence done (write 1 to clear)
  * ADC2->IER   p. 679  interrupt enables, JEOSIE = interrupt after the sequence
- * ADC2->JDRy  p. 701  result of conversion y (JDR2 = VBUS, JDR3 = NTC)
+ * ADCx->JDRy  p. 701  result of conversion y in the injected sequence
+ *                     ADC1: JDR1 = I_A, JDR2 = I_B; ADC2: JDR1 = I_C, JDR2 = VBUS, JDR3 = NTC
+ * PRIMASK     core register (ARM DDI 0403, Ctrl+F "PRIMASK"): 1 = all maskable interrupts blocked (__disable_irq)
  */
