@@ -69,6 +69,14 @@
 
 // Voltage mode (calibration): the supply limit does NOT limit phase current (1 A at 24 V = ~11 A in 0.2 Ohm)
 #define CAL_VD_MAX 0.5f // [V] ~2.5 A at R = 0.2 Ohm; start tests at 0.1..0.2 V
+#define CAL_VD_DEFAULT_MV 200 // [mV] calib start without an argument
+#define CAL_ALIGN_MS 500U // [ms] hold theta = 0 until the rotor stops swinging
+#define CAL_TURNS    5U    // electrical turns per direction
+#define CAL_TURN_MS  1000U // [ms] per electrical turn: too fast = rotor slips poles, too slow = heat
+#define CAL_POLES_MIN 1U
+#define CAL_POLES_MAX 40U
+#define CAL_POLES_TOL 0.1f // |measured - nearest integer| allowed
+#define CAL_OFFSET_TOL_DEG 20U // [deg el] max forward/backward offset difference
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
 #define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz

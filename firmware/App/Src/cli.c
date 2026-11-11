@@ -5,6 +5,7 @@
 #include "protection.h"
 #include "pwm.h"
 #include "motor.h"
+#include "calib.h"
 #include "angle.h"
 #include "cordic.h"
 #include "encoder_mt6701.h"
@@ -45,6 +46,7 @@ static void cmd_bench(int argc, char **argv);
 static void cmd_enc(int argc, char **argv);
 static void cmd_cur(int argc, char **argv);
 static void cmd_motor(int argc, char **argv);
+static void cmd_calib(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -61,6 +63,7 @@ static const cli_cmd_t commands[] = {
     { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
     { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
     { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
+    { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -518,6 +521,14 @@ static void cmd_enc(int argc, char **argv)
     (void)argv;
     uint16_t angle = 0U;
     uint32_t raw;
+    if (pwm_outputs_enabled()) // the ISR owns SPI now
+    {
+        angle = motor_mech_angle();
+        printf("ISR angle %u / %lu = ", (unsigned)angle, (unsigned long)ANGLE_COUNTS);
+        print_tenths((float)angle * (360.0f / (float)ANGLE_COUNTS));
+        printf(" deg\n");
+        return;
+    }
     mt6701_status_t st = enc_read(&angle, &raw);
 
     printf("raw 0x%06lX  %s\n", (unsigned long)raw, enc_status_names[st]); // raw shown: lets you see a 1-bit shift by eye
@@ -597,8 +608,19 @@ static const char *const motor_start_names[] = {
     [MOTOR_START_ENCODER] = "ERR bad encoder frame, see 'enc'",
 };
 
+static bool calib_running(void)
+{
+    calib_state_t st = calib_state();
+    return st == CALIB_ALIGN || st == CALIB_FORWARD || st == CALIB_BACKWARD;
+}
+
 static void cmd_motor(int argc, char **argv)
 {
+    if (calib_running() && !(argc == 2 && strcmp(argv[1], "off") == 0))
+    {
+        printf("ERR calib running, 'motor off' or 'calib stop' to abort\n");
+        return;
+    }
     if (argc == 2 && strcmp(argv[1], "on") == 0)
     {
         printf("%s\n", motor_start_names[motor_start()]);
@@ -634,6 +656,90 @@ static void cmd_motor(int argc, char **argv)
         return;
     }
     printf("usage: motor on|off | motor vd <mV> <deg el>\n");
+}
+
+static const char *const calib_state_names[] = {
+    [CALIB_IDLE]     = "idle",
+    [CALIB_ALIGN]    = "align",
+    [CALIB_FORWARD]  = "forward",
+    [CALIB_BACKWARD] = "backward",
+    [CALIB_DONE]     = "done",
+    [CALIB_ERROR]    = "error",
+};
+
+static const char *const calib_err_names[] = {
+    [CALIB_ERR_NONE]     = "none",
+    [CALIB_ERR_START]    = "motor start refused",
+    [CALIB_ERR_TRIPPED]  = "protection tripped, see 'fault'",
+    [CALIB_ERR_ENCODER]  = "bad encoder frame",
+    [CALIB_ERR_NO_MOVE]  = "rotor did not move (blocked? vd too low?)",
+    [CALIB_ERR_POLES]    = "pole pairs not an integer (rotor slipped?)",
+    [CALIB_ERR_MISMATCH] = "forward and backward disagree",
+    [CALIB_ERR_ABORTED]  = "aborted",
+};
+
+static void calib_print_status(void)
+{
+    calib_state_t st = calib_state();
+    printf("state %s", calib_state_names[st]);
+    if (st == CALIB_ERROR)
+    {
+        printf(", error: %s", calib_err_names[calib_error()]);
+        if (calib_error() == CALIB_ERR_START)
+        {
+            printf("\n%s", motor_start_names[calib_start_reason()]);
+        }
+    }
+    printf("\n");
+
+    calib_result_t r = calib_result();
+    if (r.valid)
+    {
+        printf("pole pairs %lu, dir %+d, offset %u counts el = ", (unsigned long)r.pole_pairs, (int)r.dir,
+               (unsigned)r.el_offset);
+        print_tenths((float)r.el_offset * (360.0f / (float)ANGLE_COUNTS));
+        printf(" deg el (RAM only, not used by the motor yet)\n");
+    }
+}
+
+static void cmd_calib(int argc, char **argv)
+{
+    if (argc == 1)
+    {
+        calib_print_status();
+        return;
+    }
+    if (argc == 2 && strcmp(argv[1], "stop") == 0)
+    {
+        calib_abort();
+        printf("OK\n");
+        return;
+    }
+    if ((argc == 2 || argc == 3) && strcmp(argv[1], "start") == 0)
+    {
+        long mv = CAL_VD_DEFAULT_MV;
+        if (argc == 3)
+        {
+            char *end;
+            mv = strtol(argv[2], &end, 10);
+            if (*end != '\0' || end == argv[2] || mv <= 0)
+            {
+                printf("usage: calib start [mV > 0]\n");
+                return;
+            }
+        }
+        if (calib_start((float)mv / 1000.0f))
+        {
+            printf("OK started, ~%lu s; type 'calib' for status\n",
+                   (unsigned long)((CAL_ALIGN_MS + 2U * (CAL_TURNS * CAL_TURN_MS + CAL_ALIGN_MS)) / 1000U));
+        }
+        else
+        {
+            calib_print_status();
+        }
+        return;
+    }
+    printf("usage: calib [start [mV]|stop]\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

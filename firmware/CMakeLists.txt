@@ -65,6 +65,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/encoder_mt6701.c
     ${CMAKE_SOURCE_DIR}/App/Src/control.c
     ${CMAKE_SOURCE_DIR}/App/Src/motor.c
+    ${CMAKE_SOURCE_DIR}/App/Src/calib.c
 )
 
 # Add include paths

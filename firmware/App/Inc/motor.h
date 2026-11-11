@@ -22,4 +22,7 @@ void motor_set_current_ref(float id, float iq); // [A], clamped to CUR_REF_MAX; 
 // open loop, no encoder, no PI: voltage vd [V] along the electrical angle theta_el [counts]
 void motor_set_voltage(float vd, uint16_t theta_el); // vd clamped to CAL_VD_MAX; switches to voltage mode
 
+// last good encoder angle [counts mech], updated by the ISR only while MOE = 1
+uint16_t motor_mech_angle(void);
+
 #endif // MOTOR_H

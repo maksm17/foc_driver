@@ -1,5 +1,7 @@
 #include "motor.h"
 
+#include <stdbool.h>
+
 #include "adc.h"
 #include "adc_sense.h"
 #include "angle.h"
@@ -34,10 +36,26 @@ static volatile float id_ref;
 static volatile float iq_ref;
 static volatile float ol_vd;
 static volatile uint16_t ol_theta;
+static volatile uint16_t last_mech; // last good encoder angle, for the main loop
 
 static void zero_voltage(void)
 {
     pwm_set_duty(DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE);
+}
+
+static bool read_encoder(uint16_t *mech)
+{
+    uint32_t frame;
+    if (enc_read(mech, &frame) == MT6701_CRC_BAD)
+    {
+        if (enc_stats().bad_in_row >= ENC_BAD_TRIP)
+        {
+            protection_trip(PROT_SRC_ENCODER);
+        }
+        return false;
+    }
+    last_mech = *mech;
+    return true;
 }
 
 static void motor_isr(void)
@@ -48,6 +66,9 @@ static void motor_isr(void)
         zero_voltage();
         return;
     }
+
+    uint16_t mech;
+    bool enc_ok = read_encoder(&mech); // both modes: the ISR owns the SPI bus
 
     if (mode == MODE_VOLTAGE)
     {
@@ -64,14 +85,8 @@ static void motor_isr(void)
     float i[ADC_PHASES];
     adc_currents(i);
 
-    uint16_t mech;
-    uint32_t frame;
-    if (enc_read(&mech, &frame) == MT6701_CRC_BAD)
+    if (!enc_ok)
     {
-        if (enc_stats().bad_in_row >= ENC_BAD_TRIP)
-        {
-            protection_trip(PROT_SRC_ENCODER);
-        }
         zero_voltage(); // never drive with an old angle
         return;
     }
@@ -168,6 +183,11 @@ motor_start_t motor_start(void)
     ol_vd = 0.0f;
     pwm_outputs_on(); // ISR kept the loop reset and duty at 50 % while MOE was 0
     return MOTOR_START_OK;
+}
+
+uint16_t motor_mech_angle(void)
+{
+    return last_mech;
 }
 
 void motor_stop(void)
