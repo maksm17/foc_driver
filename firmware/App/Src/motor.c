@@ -23,9 +23,17 @@ FOC ISR 20kHZ:
 
 #define DUTY_ZERO_VOLTAGE 0.5f // same duty on all phases = 0 V between them
 
+typedef enum {
+    MODE_CURRENT, // FOC: encoder angle + PI
+    MODE_VOLTAGE, // open loop: angle and voltage set by software
+} motor_mode_t;
+
 static cur_loop_t loop;
+static volatile motor_mode_t mode;
 static volatile float id_ref;
 static volatile float iq_ref;
+static volatile float ol_vd;
+static volatile uint16_t ol_theta;
 
 static void zero_voltage(void)
 {
@@ -38,6 +46,18 @@ static void motor_isr(void)
     {
         cur_loop_reset(&loop);
         zero_voltage();
+        return;
+    }
+
+    if (mode == MODE_VOLTAGE)
+    {
+        cur_loop_reset(&loop); // clean start when switching back to current mode
+        float s;
+        float c;
+        cordic_sincos(ol_theta, &s, &c);
+        foc_dq_t v = { .d = ol_vd, .q = 0.0f };
+        foc_duty_t d = foc_svpwm(foc_inv_park(v, s, c), adc_to_vbus(adc_raw_vbus()));
+        pwm_set_duty(d.a, d.b, d.c);
         return;
     }
 
@@ -74,8 +94,10 @@ static void motor_isr(void)
 mod_status_t motor_init(void)
 {
     cur_loop_init(&loop, CUR_KP, CUR_KI, CTRL_TS_S, CUR_MAX_MOD);
+    mode = MODE_CURRENT;
     id_ref = 0.0f;
     iq_ref = 0.0f;
+    ol_vd = 0.0f;
     adc_set_callback(motor_isr); // last: from here motor_isr runs every 50 us
     return MOD_OK;
 }
@@ -97,6 +119,22 @@ void motor_set_current_ref(float id, float iq)
 {
     id_ref = clamp_ref(id);
     iq_ref = clamp_ref(iq);
+    mode = MODE_CURRENT;
+}
+
+void motor_set_voltage(float vd, uint16_t theta_el)
+{
+    if (vd > CAL_VD_MAX)
+    {
+        vd = CAL_VD_MAX;
+    }
+    if (vd < 0.0f) // negative vd = same as theta + 180 deg, keep one way to say it
+    {
+        vd = 0.0f;
+    }
+    ol_theta = theta_el & ANGLE_MASK;
+    ol_vd = vd;
+    mode = MODE_VOLTAGE;
 }
 
 motor_start_t motor_start(void)
@@ -124,8 +162,10 @@ motor_start_t motor_start(void)
         return MOTOR_START_ENCODER;
     }
 
+    mode = MODE_CURRENT;
     id_ref = 0.0f;
     iq_ref = 0.0f;
+    ol_vd = 0.0f;
     pwm_outputs_on(); // ISR kept the loop reset and duty at 50 % while MOE was 0
     return MOTOR_START_OK;
 }
@@ -133,6 +173,8 @@ motor_start_t motor_start(void)
 void motor_stop(void)
 {
     pwm_outputs_off();
+    mode = MODE_CURRENT;
     id_ref = 0.0f;
     iq_ref = 0.0f;
+    ol_vd = 0.0f;
 }

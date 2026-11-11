@@ -59,7 +59,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
-    { "motor",  cmd_motor,  "motor on|off: bridge output (MOE)" },
+    { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
     { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
 };
 
@@ -610,7 +610,30 @@ static void cmd_motor(int argc, char **argv)
         printf("OK\n");
         return;
     }
-    printf("usage: motor on|off\n");
+    if (argc == 4 && strcmp(argv[1], "vd") == 0)
+    {
+        char *end_v;
+        char *end_d;
+        long mv = strtol(argv[2], &end_v, 10); // integers: strtof would add ~12 KB of Flash
+        long deg = strtol(argv[3], &end_d, 10);
+        if (*end_v != '\0' || *end_d != '\0' || end_v == argv[2] || end_d == argv[3] || mv < 0)
+        {
+            printf("usage: motor vd <mV >= 0> <deg el>\n");
+            return;
+        }
+        if (!pwm_outputs_enabled())
+        {
+            printf("ERR run 'motor on' first\n");
+            return;
+        }
+        long deg_wrapped = ((deg % 360L) + 360L) % 360L; // -90 deg = 270 deg
+        float vd = (float)mv / 1000.0f;
+        motor_set_voltage(vd, (uint16_t)((uint32_t)deg_wrapped * ANGLE_COUNTS / 360UL));
+        printf("OK vd %ld mV (max %ld mV)\n", (long)lroundf((vd > CAL_VD_MAX ? CAL_VD_MAX : vd) * 1000.0f),
+               (long)lroundf(CAL_VD_MAX * 1000.0f));
+        return;
+    }
+    printf("usage: motor on|off | motor vd <mV> <deg el>\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

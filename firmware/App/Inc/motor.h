@@ -1,6 +1,8 @@
 #ifndef MOTOR_H
 #define MOTOR_H
 
+#include <stdint.h>
+
 #include "status.h"
 
 typedef enum {
@@ -15,6 +17,9 @@ typedef enum {
 mod_status_t motor_init(void);
 motor_start_t motor_start(void); // MOE = 1 only if every check passes; refs start at 0
 void motor_stop(void);           // MOE = 0, DRV stays on, nothing latched
-void motor_set_current_ref(float id, float iq); // [A], clamped to CUR_REF_MAX
+void motor_set_current_ref(float id, float iq); // [A], clamped to CUR_REF_MAX; switches to current mode
+
+// open loop, no encoder, no PI: voltage vd [V] along the electrical angle theta_el [counts]
+void motor_set_voltage(float vd, uint16_t theta_el); // vd clamped to CAL_VD_MAX; switches to voltage mode
 
 #endif // MOTOR_H
