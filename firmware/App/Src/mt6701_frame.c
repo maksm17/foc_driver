@@ -1,6 +1,6 @@
 #include "mt6701_frame.h"
 
-// MT6701 SSI frame (24 bit), decoding only, no HAL (tested on PC).
+// MT6701 SSI frame (24 bit), decoding only.
 // bits 23..10 angle D13..D0 | bits 9..6 status Mg3..Mg0 | bits 5..0 CRC (datasheet 6.8.2, p. 24)
 
 #define FRAME_ANGLE_SHIFT 10U

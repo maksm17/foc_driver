@@ -7,7 +7,7 @@
 #define MT6701_FRAME_BITS 24U
 
 typedef enum {
-    MT6701_OK,
+    MT6701_OK, //ok frame, angle valid
     MT6701_CRC_BAD,      // frame damaged on the wire, angle not usable
     MT6701_FIELD_STRONG, // magnet too close
     MT6701_FIELD_WEAK,   // magnet too far or missing

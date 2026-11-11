@@ -5,7 +5,8 @@
 #define TWO_PI_F       6.28318531f
 #define RAD_PER_COUNT  (TWO_PI_F / (float)ANGLE_COUNTS)
 
-// Encoder angle math, no HAL (tested on PC). Angle in counts: 0..ANGLE_COUNTS-1 = one turn.
+// Encoder angle math
+// Angle in counts: 0..ANGLE_COUNTS-1 = one turn
 
 // Shortest way between two angles: in 50 us the rotor never turns half a turn.
 int32_t angle_diff(uint16_t now, uint16_t prev)
@@ -26,6 +27,7 @@ void angle_track_init(angle_track_t *t, uint16_t raw)
     t->delta = 0;
 }
 
+// calculate turns
 void angle_track_update(angle_track_t *t, uint16_t raw)
 {
     raw = (uint16_t)(raw & ANGLE_MASK);
@@ -39,6 +41,7 @@ void angle_track_update(angle_track_t *t, uint16_t raw)
     t->raw = raw;
 }
 
+// calculate absolute angle in radians, with turns
 float angle_track_rad(const angle_track_t *t)
 {
     return (float)t->turns * TWO_PI_F + (float)t->raw * RAD_PER_COUNT; // float only here, turns stay exact in int
@@ -59,7 +62,7 @@ float angle_to_rad(uint16_t counts)
     return (float)(counts & ANGLE_MASK) * RAD_PER_COUNT;
 }
 
-// Speed = low-pass filtered (counts per sample). expf only here, not in the ISR.
+// Speed = low-pass filtered expoonential moving average
 void vel_init(vel_filt_t *v, float fc_hz, float ts)
 {
     v->alpha = 1.0f - expf(-TWO_PI_F * fc_hz * ts);
@@ -72,6 +75,7 @@ void vel_reset(vel_filt_t *v)
     v->value = 0.0f;
 }
 
+// Update the velocity filter with a new delta value
 float vel_update(vel_filt_t *v, int32_t delta)
 {
     float raw = (float)delta * v->scale;

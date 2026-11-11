@@ -57,7 +57,7 @@ foc_ab_t foc_inv_park(foc_dq_t dq, float sin_th, float cos_th)
     return out;
 }
 
-// Voltage [V] -> duty 0..1 per phase. Same shift on all 3 phases (motor sees only differences)
+// Voltage -> duty 0..1 per phase. Same shift on all 3 phases 
 // gives up to VBUS/sqrt(3) instead of VBUS/2.
 foc_duty_t foc_svpwm(foc_ab_t v, float vbus)
 {

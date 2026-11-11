@@ -6,7 +6,7 @@
 typedef struct {
     float kp;       // [V/A]
     float ki_ts;    // ki * ts, computed in pi_init
-    float integral; // [V], the "memory" of the I part
+    float integral; // [V]
 } pi_t;
 
 void pi_init(pi_t *pi, float kp, float ki, float ts);

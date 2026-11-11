@@ -68,16 +68,12 @@ enc_stats_t enc_stats(void)
     return stats;
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Register legend
- * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
- *
- * ENC_CS_GPIO->BSRR   9.4.7   p. 357    write 1 to set (bits 0..15) or reset (bits 16..31) a pin
+/* Register legend
+ * RM0440 Rev 9 (datasheets/): GPIOx->BSRR p. 357, write 1 = pin high (bits 0..15) or low (bits 16..31)
  * SPI1 registers: see spi_bus.c
- *
- * MT6701 datasheet Rev 1.5, datasheets/MT6701QT-STD.pdf (page = footer):
- *   6.8      p. 22   SSI interface
- *   6.8.1    p. 23   SSI timing: TL, TH, max clock (period >= 64 ns)
- *   6.8.2    p. 24   frame format, status bits, CRC
- *   pin list p. 4    QFN-16 (our MT6701QT): MODE pin 14 = ABZ or I2C/SSI, jumper JP2 on our board
- * --------------------------------------------------------------------------------------------- */
+ * MT6701 Rev 1.5 (datasheets/MT6701QT-STD.pdf):
+ *   6.8    p. 22  SSI interface
+ *   6.8.1  p. 23  SSI timing: TL, TH, max clock
+ *   6.8.2  p. 24  frame format, status bits, CRC
+ *   pins   p. 4   MODE pin 14 = ABZ or I2C/SSI (jumper JP2)
+ */

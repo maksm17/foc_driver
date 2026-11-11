@@ -16,14 +16,14 @@
 mod_status_t protection_init(void);
 void protection_poll(void);
 
-void protection_trip(uint32_t sources);
-uint32_t protection_tripped(void);
+void protection_trip(uint32_t sources); // MOE = 0 at once, remember the source until fault clear
+uint32_t protection_tripped(void); // bitmask of tripped sources, cleared by protection_clear()
 bool protection_nfault_active(void);
-bool protection_clear(void);
-uint32_t protection_check_limits(void);
+bool protection_clear(void); // clear tripped sources, only when registers are saved and DRV is off
+uint32_t protection_check_limits(void); // check vbus and ntc against limits, return bitmask of bad sources
 
 bool protection_drv_on(uint8_t *bad_addr); // the only way to turn the DRV on: checks faults and limits first
-void protection_drv_off(void);
+void protection_drv_off(void); 
 bool protection_drv_faults(uint16_t *fault1, uint16_t *fault2);
 
 #endif // PROTECTION_H

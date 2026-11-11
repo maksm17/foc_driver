@@ -15,7 +15,7 @@
 
 static spi_bus_dev_t current = SPI_BUS_NONE;
 
-static bool wait_idle(void) // RM0440 "Standard disable procedure" p. 1841, steps 1-2
+static bool wait_idle(void) // RM0440 "Standard disable procedure"
 {
     uint32_t t = SPI_BUS_TIMEOUT;
     while ((SPI1->SR & (SPI_SR_FTLVL | SPI_SR_BSY)) != 0U && --t > 0U)
@@ -103,17 +103,11 @@ void spi_bus_unlock(uint32_t was_enabled)
     }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Register legend
- * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
- *
- * SPI1->CR1   42.9.1  p. 1874   CPOL/CPHA = mode; SPE = SPI on; MSTR = master; SSM = CS by software
- * SPI1->CR2   42.9.2  p. 1876   DS = frame size - 1; FRXTH = when RXNE fires (0 for frames > 8 bit)
- * SPI1->SR    42.9.3  p. 1878   RXNE = data waiting; BSY = busy; FTLVL/FRLVL = TX/RX FIFO level
- * SPI1->DR    42.9.4  p. 1880   write = send, read = received
- *
- * NVIC (ARM core, not in RM0440): NVIC_DisableIRQ/EnableIRQ switch one interrupt off/on.
- *
- * Also read: clock phase and polarity p. 1836..1837 (change CPOL/CPHA only with SPE = 0),
- *            standard disable procedure p. 1841.
- * --------------------------------------------------------------------------------------------- */
+/* Register legend: RM0440 Rev 9 (datasheets/), chapter 42 SPI
+ * SPI1->CR1  p. 1874  CPOL/CPHA = mode, SPE = SPI on, MSTR = master, SSM = CS by software
+ * SPI1->CR2  p. 1876  DS = frame size - 1, FRXTH = 0 for frames > 8 bit
+ * SPI1->SR   p. 1878  RXNE = data waiting, BSY = busy, FTLVL/FRLVL = TX/RX FIFO level
+ * SPI1->DR   p. 1880  write = send, read = received
+ * Modes (change only with SPE = 0): p. 1836..1837. Disable procedure: p. 1841.
+ * NVIC_DisableIRQ/EnableIRQ: ARM core, switch one interrupt off/on.
+ */

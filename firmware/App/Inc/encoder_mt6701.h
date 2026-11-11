@@ -16,6 +16,6 @@ typedef struct {
 
 mod_status_t enc_init(void);                                        // after spi_bus_init; one test read
 mt6701_status_t enc_read(uint16_t *angle, uint32_t *raw_frame);     // *angle untouched on CRC error
-enc_stats_t enc_stats(void);
+enc_stats_t enc_stats(void); // read-only copy of the stats counters
 
 #endif // ENCODER_MT6701_H

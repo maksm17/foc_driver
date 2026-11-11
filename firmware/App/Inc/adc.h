@@ -5,7 +5,7 @@
 
 #include "status.h"
 
-mod_status_t adc_init(void); // initialize adc, wait for trigger from timer, return status
+mod_status_t adc_init(void); // calibrate, initialize adc, wait for trigger from timer, return status
 
 uint16_t adc_raw_vbus(void); // read raw adc value for bus voltage
 uint16_t adc_raw_ntc(void); // read raw adc value for temperature sensor

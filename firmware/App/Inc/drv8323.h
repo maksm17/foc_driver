@@ -7,6 +7,7 @@
 #include "status.h"
 
 // register addresses, SLVSDJ3 Table 8-10
+// fault registers are read- only, others are set in config.h
 #define DRV_REG_FAULT1   0x0U
 #define DRV_REG_FAULT2   0x1U
 #define DRV_REG_DRIVER   0x2U
@@ -14,7 +15,7 @@
 #define DRV_REG_GATE_LS  0x4U
 #define DRV_REG_OCP      0x5U
 #define DRV_REG_CSA      0x6U
-#define DRV_REG_COUNT    7U
+#define DRV_REG_COUNT    7U // number of registers, 0..6
 #define DRV_REG_BITS     11U // data bits in every DRV register
 
 mod_status_t drv_init(void);

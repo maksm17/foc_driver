@@ -6,6 +6,7 @@
 
 float adc_to_vbus(uint16_t raw); // convert adc reading to bus voltage [V]
 
-bool adc_to_temp(uint16_t raw, float *temp_c); // convert adc reading to temperature [C], returns false if sensor has an error
+// returns false if NTC has an error
+bool adc_to_temp(uint16_t raw, float *temp_c); // convert adc reading to temperature [C]
 
 #endif // ADC_SENSE_H

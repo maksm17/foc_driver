@@ -16,7 +16,7 @@ mod_status_t spi_bus_init(void);
 bool spi_bus_use(spi_bus_dev_t dev);           // call with every CS high; does nothing if already set
 bool spi_bus_xfer(uint16_t tx, uint16_t *rx);  // one frame in the current size; CS is the caller's job
 
-// The bus belongs to the ADC interrupt (later: FOC). Everyone else locks it for a whole CS-low frame.
+// The bus belongs to the ADC interrupt. Everyone else locks it for a whole CS-low frame.
 uint32_t spi_bus_lock(void);
 void spi_bus_unlock(uint32_t was_enabled);
 

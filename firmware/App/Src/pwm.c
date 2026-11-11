@@ -5,8 +5,10 @@
 
 extern TIM_HandleTypeDef htim1;
 
-// TIM1 = PWM for the 3 phases (center-aligned, 20 kHz) and ADC trigger (CH4).
-// Started with outputs off (MOE = 0); only an explicit command turns the bridge on.
+/*
+Initialize the PWM timer for the 3 phases (center-aligned, 20 kHz) and ADC trigger (CH4).
+Started with outputs off (MOE = 0); only an explicit command turns the bridge on.
+*/
 
 mod_status_t pwm_init(void)
 {
@@ -35,15 +37,10 @@ void pwm_outputs_off(void)
     TIM1->BDTR &= ~TIM_BDTR_MOE; // all PWM outputs off; must happen before DRV_EN = 0
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Register legend
- * Doc: RM0440 Rev 9, datasheets/rm0440-...pdf, p. = page in the footer (= PDF page)
- *
- * TIM1->ARR           29.6.14     p. 1263   period: counter goes 0 -> ARR -> 0
- * TIM1->BDTR          29.6.20     p. 1267   MOE = main switch of all PWM outputs; AOE = auto MOE on
- * TIM1->CCR1..CCR3    29.6.16..18 p. 1264   duty of each phase (compare value)
- * TIM1->CCR4          29.6.19     p. 1266   ADC trigger point
- * TIM1->EGR           29.6.6      p. 1248   UG = force an update now (loads preloaded values)
- *
- * Chapter 29 Advanced-control timers (TIM1/TIM8/TIM20), p. 1144.
- * --------------------------------------------------------------------------------------------- */
+/* Register legend: RM0440 Rev 9 (datasheets/), chapter 29 TIM1
+ * TIM1->ARR        p. 1263  period: counter goes 0 -> ARR -> 0
+ * TIM1->BDTR       p. 1267  MOE = main switch of PWM outputs, AOE = auto MOE on
+ * TIM1->CCR1..3    p. 1264  duty of each phase (CH1 = C, CH2 = B, CH3 = A)
+ * TIM1->CCR4       p. 1266  ADC trigger point
+ * TIM1->EGR        p. 1248  UG = load waiting CCR values now
+ */

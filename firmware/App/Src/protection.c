@@ -83,7 +83,7 @@ void protection_trip(uint32_t sources) // MOE = 0 at once, remember the source u
         drv_power_off();
     }
 
-    uint32_t primask = irq_save();
+    uint32_t primask = irq_save(); // atomic update of tripped
     tripped |= sources;
     irq_restore(primask);
 }
@@ -214,7 +214,7 @@ bool protection_drv_faults(uint16_t *fault1, uint16_t *fault2) // false = no nFA
     return saved_valid;
 }
 
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) // HAL calls it from EXTI9_5_IRQHandler
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) // if nFAULT pin goes low call protection_trip, call from EXTI9_5_IRQHandler
 {
     if (GPIO_Pin == DRV_NFAULT_Pin)
     {

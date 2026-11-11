@@ -1,12 +1,15 @@
 #include "adc_sense.h"
+#include "config.h"
 
 #include <math.h>
 
-#include "config.h"
-
-// ADC raw -> volts and degrees. Pure math, no HAL (tested on PC).
-
 #define KELVIN_AT_0C 273.15f
+
+/*
+Functions to convert raw adc readings to physical values as a vbus or temperature.
+Vbus is measured with a resistor divider.
+Temperature is measured with a NTC thermistor in a voltage divider with a pullup resistor.
+*/
 
 float adc_to_vbus(uint16_t raw)
 {
@@ -20,7 +23,7 @@ bool adc_to_temp(uint16_t raw, float *temp_c)
         return false;
     }
 
-    // ratiometric: divider supply = ADC reference, so VREF cancels out
+    //divider supply = ADC reference, so VREF cancels out
     float r_ntc = NTC_R_PULLUP * (float)raw / (float)(ADC_MAX_COUNT - raw);
 
     // Beta formula: 1/T = 1/T25 + ln(R/R25) / B, T in kelvin

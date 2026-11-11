@@ -15,7 +15,7 @@ typedef struct {
     float a;
     float b;
     float c;
-} foc_duty_t; // duty per phase, 0..1
+} foc_duty_t; // duty per phase, 0..1.
 
 foc_ab_t foc_clarke(float ia, float ib, float ic);
 foc_dq_t foc_park(foc_ab_t ab, float sin_th, float cos_th);
