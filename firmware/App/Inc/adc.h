@@ -1,6 +1,7 @@
 #ifndef ADC_H
 #define ADC_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "status.h"
@@ -16,9 +17,13 @@ uint32_t adc_sample_count(void); // number of samples taken since boot
 
 // needs DRV awake (CSA works only with ENABLE = 1) and MOE = 0 (no current); blocks ~51 ms
 mod_status_t adc_calibrate_offsets(void);
+bool adc_offsets_calibrated(void); // false until the first successful calibration
 
 void adc_currents(float amps[ADC_PHASES]); // latest phase currents [A]
 void adc_raw_currents(uint16_t raw[ADC_PHASES]);
 float adc_current_offset(uint32_t phase); // [LSB]
+
+typedef void (*adc_callback_t)(void);
+void adc_set_callback(adc_callback_t cb); // cb runs inside the ADC ISR after every sample: keep it short
 
 #endif // ADC_H

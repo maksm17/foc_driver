@@ -3,6 +3,8 @@
 #include "config.h"
 #include "main.h"
 
+#include <stddef.h>
+
 /*
 Adc measure is trigerred by timer 20kHz.
 Measurement is done always in the middle of the pwm period, because low side mosfets are used then.
@@ -26,6 +28,9 @@ static volatile float cur_offset[ADC_PHASES] = {
 
 static volatile uint32_t cal_left; // > 0: ISR adds samples to cal_sum
 static volatile uint32_t cal_sum[ADC_PHASES];
+static bool calibrated;
+
+static volatile adc_callback_t sample_callback; // set by a higher layer, adc does not know what it does
 
 mod_status_t adc_init(void)
 {
@@ -78,7 +83,18 @@ void ADC1_2_IRQHandler(void) // overrides weak symbol from startup file, name mu
         }
 
         sample_count++;
+
+        adc_callback_t cb = sample_callback; // one read: cannot change between the check and the call
+        if (cb != NULL)
+        {
+            cb();
+        }
     }
+}
+
+void adc_set_callback(adc_callback_t cb)
+{
+    sample_callback = cb;
 }
 
 mod_status_t adc_calibrate_offsets(void)
@@ -119,7 +135,13 @@ mod_status_t adc_calibrate_offsets(void)
     {
         cur_offset[i] = avg[i];
     }
+    calibrated = true;
     return MOD_OK;
+}
+
+bool adc_offsets_calibrated(void)
+{
+    return calibrated;
 }
 
 void adc_currents(float amps[ADC_PHASES])

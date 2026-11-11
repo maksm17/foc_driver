@@ -11,6 +11,7 @@
 #include "cordic.h"
 #include "timing.h"
 #include "watchdog.h"
+#include "motor.h"
 #include <stdio.h>
 
 // Start-up order and the main loop. main.c calls only app_init() and app_loop().
@@ -70,6 +71,9 @@ void app_init(void)
 
     status = protection_init(); // EXTI is already on since MX_GPIO_Init, a fault before this is latched too
     module_status_handler("protection", status);
+
+    status = motor_init(); // after adc, pwm, encoder, cordic: hooks into the ADC ISR
+    module_status_handler("motor", status);
 
     status = watchdog_init(); // after all init steps; from now app_loop must keep running
     module_status_handler("watchdog", status);

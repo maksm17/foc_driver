@@ -1,0 +1,138 @@
+#include "motor.h"
+
+#include "adc.h"
+#include "adc_sense.h"
+#include "angle.h"
+#include "config.h"
+#include "control.h"
+#include "drv8323.h"
+#include "cordic.h"
+#include "encoder_mt6701.h"
+#include "protection.h"
+#include "pwm.h"
+
+/*
+FOC ISR 20kHZ:
+1) read currents from ADC
+2) read angle from encoder
+3) calculate electrical angle from mechanical angle
+4) use CORDIC to get sin/cos of electrical angle
+5) call current loop update with currents, sin/cos, vbus, and id/iq references
+6) set PWM duty cycles from current loop output
+*/
+
+#define DUTY_ZERO_VOLTAGE 0.5f // same duty on all phases = 0 V between them
+
+static cur_loop_t loop;
+static volatile float id_ref;
+static volatile float iq_ref;
+
+static void zero_voltage(void)
+{
+    pwm_set_duty(DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE);
+}
+
+static void motor_isr(void)
+{
+    if (!pwm_outputs_enabled() || protection_tripped() != 0U)
+    {
+        cur_loop_reset(&loop);
+        zero_voltage();
+        return;
+    }
+
+    float i[ADC_PHASES];
+    adc_currents(i);
+
+    uint16_t mech;
+    uint32_t frame;
+    if (enc_read(&mech, &frame) == MT6701_CRC_BAD)
+    {
+        if (enc_stats().bad_in_row >= ENC_BAD_TRIP)
+        {
+            protection_trip(PROT_SRC_ENCODER);
+        }
+        zero_voltage(); // never drive with an old angle
+        return;
+    }
+
+    uint16_t el = angle_elec(mech, MOTOR_POLE_PAIRS, MOTOR_EL_OFFSET, MOTOR_DIR);
+
+    cur_in_t in;
+    cordic_sincos(el, &in.sin_th, &in.cos_th);
+    in.ia = i[0];
+    in.ib = i[1];
+    in.ic = i[2];
+    in.vbus = adc_to_vbus(adc_raw_vbus());
+    in.id_ref = id_ref;
+    in.iq_ref = iq_ref;
+
+    foc_duty_t d = cur_loop_update(&loop, &in);
+    pwm_set_duty(d.a, d.b, d.c);
+}
+
+mod_status_t motor_init(void)
+{
+    cur_loop_init(&loop, CUR_KP, CUR_KI, CTRL_TS_S, CUR_MAX_MOD);
+    id_ref = 0.0f;
+    iq_ref = 0.0f;
+    adc_set_callback(motor_isr); // last: from here motor_isr runs every 50 us
+    return MOD_OK;
+}
+
+static float clamp_ref(float x)
+{
+    if (x > CUR_REF_MAX)
+    {
+        return CUR_REF_MAX;
+    }
+    if (x < -CUR_REF_MAX)
+    {
+        return -CUR_REF_MAX;
+    }
+    return x;
+}
+
+void motor_set_current_ref(float id, float iq)
+{
+    id_ref = clamp_ref(id);
+    iq_ref = clamp_ref(iq);
+}
+
+motor_start_t motor_start(void)
+{
+    if (protection_tripped() != 0U)
+    {
+        return MOTOR_START_TRIPPED;
+    }
+    if (protection_check_limits() != 0U)
+    {
+        return MOTOR_START_LIMITS;
+    }
+    if (!drv_is_enabled())
+    {
+        return MOTOR_START_DRV_OFF;
+    }
+    if (!adc_offsets_calibrated())
+    {
+        return MOTOR_START_NOT_CAL;
+    }
+    uint16_t mech;
+    uint32_t frame;
+    if (enc_read(&mech, &frame) == MT6701_CRC_BAD)
+    {
+        return MOTOR_START_ENCODER;
+    }
+
+    id_ref = 0.0f;
+    iq_ref = 0.0f;
+    pwm_outputs_on(); // ISR kept the loop reset and duty at 50 % while MOE was 0
+    return MOTOR_START_OK;
+}
+
+void motor_stop(void)
+{
+    pwm_outputs_off();
+    id_ref = 0.0f;
+    iq_ref = 0.0f;
+}

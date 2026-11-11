@@ -4,6 +4,7 @@
 #include "drv8323.h"
 #include "protection.h"
 #include "pwm.h"
+#include "motor.h"
 #include "angle.h"
 #include "cordic.h"
 #include "encoder_mt6701.h"
@@ -43,6 +44,7 @@ static void cmd_hang(int argc, char **argv);
 static void cmd_bench(int argc, char **argv);
 static void cmd_enc(int argc, char **argv);
 static void cmd_cur(int argc, char **argv);
+static void cmd_motor(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -57,6 +59,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
+    { "motor",  cmd_motor,  "motor on|off: bridge output (MOE)" },
     { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
 };
 
@@ -326,6 +329,7 @@ static const char *const source_names[] = {
     "OVERTEMP   MOSFET temperature too high",
     "NTC_FAULT  temperature sensor shorted or open",
     "NO_ADC     no ADC samples, limits unknown",
+    "ENCODER    too many bad encoder frames in a row",
 };
 
 #define SOURCE_COUNT (sizeof(source_names) / sizeof(source_names[0]))
@@ -582,6 +586,31 @@ static void cmd_cur(int argc, char **argv)
         sum += amps[i];
     }
     printf("sum %ld mA (should be ~0: what flows in must flow out)\n", (long)lroundf(sum * 1000.0f));
+}
+
+static const char *const motor_start_names[] = {
+    [MOTOR_START_OK]      = "OK",
+    [MOTOR_START_TRIPPED] = "ERR fault latched, see 'fault', then 'fault clear'",
+    [MOTOR_START_LIMITS]  = "ERR VBUS or temperature out of range, see 'fault'",
+    [MOTOR_START_DRV_OFF] = "ERR drv is off, run 'drv on'",
+    [MOTOR_START_NOT_CAL] = "ERR current offsets not calibrated, run 'cur cal'",
+    [MOTOR_START_ENCODER] = "ERR bad encoder frame, see 'enc'",
+};
+
+static void cmd_motor(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "on") == 0)
+    {
+        printf("%s\n", motor_start_names[motor_start()]);
+        return;
+    }
+    if (argc == 2 && strcmp(argv[1], "off") == 0)
+    {
+        motor_stop();
+        printf("OK\n");
+        return;
+    }
+    printf("usage: motor on|off\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

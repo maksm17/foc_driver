@@ -63,6 +63,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/spi_bus.c
     ${CMAKE_SOURCE_DIR}/App/Src/mt6701_frame.c
     ${CMAKE_SOURCE_DIR}/App/Src/encoder_mt6701.c
+    ${CMAKE_SOURCE_DIR}/App/Src/control.c
+    ${CMAKE_SOURCE_DIR}/App/Src/motor.c
 )
 
 # Add include paths

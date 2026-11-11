@@ -1,0 +1,20 @@
+#ifndef MOTOR_H
+#define MOTOR_H
+
+#include "status.h"
+
+typedef enum {
+    MOTOR_START_OK,
+    MOTOR_START_TRIPPED,    // latched fault, run 'fault clear'
+    MOTOR_START_LIMITS,     // VBUS or temperature out of range
+    MOTOR_START_DRV_OFF,    // run 'drv on'
+    MOTOR_START_NOT_CAL,    // run 'cur cal'
+    MOTOR_START_ENCODER,    // bad encoder frame
+} motor_start_t;
+
+mod_status_t motor_init(void);
+motor_start_t motor_start(void); // MOE = 1 only if every check passes; refs start at 0
+void motor_stop(void);           // MOE = 0, DRV stays on, nothing latched
+void motor_set_current_ref(float id, float iq); // [A], clamped to CUR_REF_MAX
+
+#endif // MOTOR_H

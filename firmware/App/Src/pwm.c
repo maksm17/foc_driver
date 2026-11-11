@@ -37,9 +37,34 @@ void pwm_outputs_off(void)
     TIM1->BDTR &= ~TIM_BDTR_MOE; // all PWM outputs off; must happen before DRV_EN = 0
 }
 
+void pwm_outputs_on(void)
+{
+    TIM1->BDTR |= TIM_BDTR_MOE;
+}
+
 bool pwm_outputs_enabled(void)
 {
     return (TIM1->BDTR & TIM_BDTR_MOE) != 0U;
+}
+
+static uint32_t duty_to_ccr(float duty)
+{
+    if (duty < 0.0f)
+    {
+        duty = 0.0f;
+    }
+    if (duty > 1.0f)
+    {
+        duty = 1.0f;
+    }
+    return (uint32_t)(duty * (float)PWM_ARR);
+}
+
+void pwm_set_duty(float a, float b, float c)
+{
+    TIM1->CCR3 = duty_to_ccr(a); // CH3 = phase A
+    TIM1->CCR2 = duty_to_ccr(b); // CH2 = phase B
+    TIM1->CCR1 = duty_to_ccr(c); // CH1 = phase C
 }
 
 /* Register legend: RM0440 Rev 9 (datasheets/), chapter 29 TIM1

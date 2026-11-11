@@ -48,9 +48,24 @@
 #define ENC_CS_SETUP_CYCLES 20U // MT6701 TL >= 100 ns (CS low -> first clock edge) = 17 cycles at 170 MHz
 #define ENC_CS_HOLD_CYCLES  20U // MT6701 TH >= 0.5 clock period = 94 ns at 5.3 MHz = 16 cycles
 
+#define ENC_BAD_TRIP 3U // bad frames in a row -> trip; 1 frame = 50 us = ~13 deg el at 2200 rpm
+
 #define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
 
 #define PWM_ARR 4250U // TIM1 period, must match CubeMX; f_pwm = 170 MHz / (2 * PWM_ARR) = 20 kHz
+#define TIM1_CLK_HZ 170000000.0f
+#define CTRL_TS_S   (2.0f * (float)PWM_ARR / TIM1_CLK_HZ) // control period = 1 PWM period = 50 us
+
+// Motor: placeholders until calibration (stage 8)
+#define MOTOR_POLE_PAIRS 20U   // LA8308, to confirm
+#define MOTOR_EL_OFFSET  0U    // [counts] encoder angle where d axis = phase A
+#define MOTOR_DIR        1     // +1 or -1: encoder counts with or against the motor
+
+// Current loop: 0 = no voltage at all; set from measured R, L (stage 8-9)
+#define CUR_KP      0.0f  // [V/A]
+#define CUR_KI      0.0f  // [V/(A*s)]
+#define CUR_MAX_MOD 0.95f // keep low-side FETs on long enough for the current sample
+#define CUR_REF_MAX 1.0f  // [A] |id_ref|, |iq_ref| limit for first tests
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
 #define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz
