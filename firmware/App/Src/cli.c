@@ -784,7 +784,7 @@ static void end_of_line(void)
 {
     bool lost = uart_take_overflow();
 
-    if (line_bad || lost)
+    if (line_bad || (lost && line_len > 0U))
     {
         printf("ERR line dropped\n");
     }
@@ -827,6 +827,10 @@ static void handle_char(char c)
     {
         if (line_len < CLI_LINE_MAX - 1U) // keep 1 byte for '\0'
         {
+            if (line_len == 0U)
+            {
+                (void)uart_take_overflow();
+            }
             line[line_len++] = c;
             putchar(c); // echo, terminal does not show typed chars itself
         }

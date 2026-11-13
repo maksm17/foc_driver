@@ -41,7 +41,9 @@ void USART2_IRQHandler(void) // overrides weak symbol from startup file, name mu
     if ((isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) != 0U)
     {
         USART2->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF; // ORE does not clear itself -> interrupt storm
+        (void)USART2->RDR; // read to clear the error, even if the byte is not valid
         rx_drop_count++;
+        return; // drop the byte, do not put it in the buffer if is not valid
     }
 
     if ((isr & USART_ISR_RXNE_RXFNE) != 0U)
