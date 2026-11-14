@@ -11,7 +11,7 @@
 #define DRV_MODE    SPI_CR1_CPHA   // mode 1: clock idle low, sample on the 2nd edge
 #define ENC_MODE    SPI_CR1_CPOL   // mode 2: clock idle high, sample on the 1st (falling) edge
 #define DRV_DS      DS_BITS(16U)
-#define ENC_DS      DS_BITS(12U)
+#define ENC_DS      DS_BITS(13U) // 2 x 13 = 26 clocks, see encoder_mt6701.c
 
 static spi_bus_dev_t current = SPI_BUS_NONE;
 

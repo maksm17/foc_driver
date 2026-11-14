@@ -9,7 +9,7 @@
 typedef enum {
     SPI_BUS_NONE,
     SPI_BUS_DRV, // DRV8323: mode 1, 16 bit
-    SPI_BUS_ENC, // MT6701: mode 2, 12 bit (one frame = 2 x 12)
+    SPI_BUS_ENC, // MT6701: mode 2, 13 bit (frame read as 2 x 13, see encoder_mt6701.c)
 } spi_bus_dev_t;
 
 mod_status_t spi_bus_init(void);

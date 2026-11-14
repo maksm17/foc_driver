@@ -60,7 +60,7 @@ static const cli_cmd_t commands[] = {
     { "fault",  cmd_fault,  "fault [clear]" },
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
-    { "enc",    cmd_enc,    "read the encoder once, show angle, status and error counters" },
+    { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
     { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
     { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
@@ -72,6 +72,8 @@ static char line[CLI_LINE_MAX];
 static uint32_t line_len;
 static bool line_bad; // too long, whole line will be dropped
 static char prev_char;
+static bool enc_scope;
+static uint32_t enc_scope_last;
 
 // Prints every row of commands[].
 static void cmd_help(int argc, char **argv)
@@ -529,6 +531,13 @@ static void cmd_enc(int argc, char **argv)
         printf(" deg\n");
         return;
     }
+    if (argc == 2 && strcmp(argv[1], "scope") == 0)
+    {
+        enc_scope = true;
+        enc_scope_last = board_millis();
+        printf("encoder read every %u ms, any key stops\n", (unsigned)ENC_SCOPE_PERIOD_MS);
+        return;
+    }
     mt6701_status_t st = enc_read(&angle, &raw);
 
     printf("raw 0x%06lX  %s\n", (unsigned long)raw, enc_status_names[st]); // raw shown: lets you see a 1-bit shift by eye
@@ -858,6 +867,22 @@ void cli_poll(void)
     uint8_t c;
     while (uart_read_byte(&c))
     {
+        if (enc_scope) // key only stops the scope mode, it is not part of a command
+        {
+            enc_scope = false;
+            enc_stats_t s = enc_stats();
+            printf("stopped: reads %lu, crc bad %lu, field warnings %lu\n> ",
+                   (unsigned long)s.reads, (unsigned long)s.crc_bad, (unsigned long)s.field_bad);
+            continue;
+        }
         handle_char((char)c);
+    }
+
+    if (enc_scope && board_millis() - enc_scope_last >= ENC_SCOPE_PERIOD_MS) // typing a command stops the scope first, so the ISR never owns SPI here
+    {
+        enc_scope_last = board_millis();
+        uint16_t angle;
+        uint32_t raw;
+        (void)enc_read(&angle, &raw);
     }
 }

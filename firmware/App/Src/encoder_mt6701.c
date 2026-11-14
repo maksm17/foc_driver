@@ -5,11 +5,15 @@
 #include "spi_bus.h"
 #include "timing.h"
 
-// MT6701 magnetic encoder over SPI1 (shared, see spi_bus): SSI, mode 2, one frame = 2 x 12 bit.
+// MT6701 magnetic encoder over SPI1 (shared, see spi_bus): SSI, mode 2, read as 2 x 13 bit.
 // Read only: the chip has no data input. ENC_CS also enables the buffer U6 that drives MISO.
+// The chip drives D13 only on the 1st rising clock edge, so the 1st falling edge samples junk:
+// 24 data bits need 25 clocks. We clock 26, drop the junk bit (top) and the extra bit (bottom).
 
-#define HALF_BITS 12U
-#define HALF_MASK 0xFFFU
+#define HALF_BITS  13U
+#define HALF_MASK  0x1FFFU
+#define EXTRA_BITS 1U                                   // clocked after CRC0
+#define FRAME_MASK ((1UL << MT6701_FRAME_BITS) - 1UL)  // also removes the junk bit
 
 static enc_stats_t stats;
 
@@ -35,14 +39,15 @@ mt6701_status_t enc_read(uint16_t *angle, uint32_t *raw_frame)
 
     ENC_CS_GPIO_Port->BSRR = (uint32_t)ENC_CS_Pin << 16; // CS low: chip starts, buffer U6 drives MISO
     timing_delay_cycles(ENC_CS_SETUP_CYCLES);             // TL >= 100 ns
-    ok = spi_bus_xfer(0U, &hi) && ok;                    // bits 23..12 (what we send does not matter)
-    ok = spi_bus_xfer(0U, &lo) && ok;                    // bits 11..0
+    ok = spi_bus_xfer(0U, &hi) && ok;                    // junk bit + bits 23..12 (what we send does not matter)
+    ok = spi_bus_xfer(0U, &lo) && ok;                    // bits 11..0 + extra bit
     timing_delay_cycles(ENC_CS_HOLD_CYCLES);              // TH >= 0.5 clock period
     ENC_CS_GPIO_Port->BSRR = ENC_CS_Pin;                  // CS high
 
     spi_bus_unlock(lock);
 
-    uint32_t frame = ((uint32_t)(hi & HALF_MASK) << HALF_BITS) | (lo & HALF_MASK);
+    uint32_t both = ((uint32_t)(hi & HALF_MASK) << HALF_BITS) | (lo & HALF_MASK);
+    uint32_t frame = (both >> EXTRA_BITS) & FRAME_MASK;
     *raw_frame = frame;
 
     stats.reads++;
@@ -73,7 +78,7 @@ enc_stats_t enc_stats(void)
  * SPI1 registers: see spi_bus.c
  * MT6701 Rev 1.5 (datasheets/MT6701QT-STD.pdf):
  *   6.8    p. 22  SSI interface
- *   6.8.1  p. 23  SSI timing: TL, TH, max clock
- *   6.8.2  p. 24  frame format, status bits, CRC
- *   pins   p. 4   MODE pin 14 = ABZ or I2C/SSI (jumper JP2)
+ *   6.8.1  p. 23  SSI timing: TL, TH, max clock; Figure 24 shows data driven on the rising edge
+ *   6.8.2  p. 24  frame format, status bits, CRC (Figure 25 hides the junk first bit, measured 2026-11-14)
+ *   pins   p. 3   SOP-8 MODE pin 2 = ABZ or I2C/SSI, high = SSI (jumper JP2 to 3V3, Figure 22 p. 22)
  */

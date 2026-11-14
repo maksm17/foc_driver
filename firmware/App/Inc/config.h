@@ -48,6 +48,7 @@
 #define ENC_CS_SETUP_CYCLES 20U // MT6701 TL >= 100 ns (CS low -> first clock edge) = 17 cycles at 170 MHz
 #define ENC_CS_HOLD_CYCLES  20U // MT6701 TH >= 0.5 clock period = 94 ns at 5.3 MHz = 16 cycles
 
+#define ENC_SCOPE_PERIOD_MS 1U // "enc scope": one read per ms, steady picture on an oscilloscope
 #define ENC_BAD_TRIP 3U // bad frames in a row -> trip; 1 frame = 50 us = ~13 deg el at 2200 rpm
 
 #define ENC_BITS 14U // MT6701 SSI angle resolution (brief 1), counts per mechanical turn = 2^ENC_BITS
