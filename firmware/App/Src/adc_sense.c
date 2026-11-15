@@ -19,7 +19,7 @@ float adc_to_vbus(uint16_t raw)
 
 float adc_to_amps(uint16_t raw, float offset)
 {
-    return -((float)raw - offset) * AMPS_PER_LSB;
+    return ((float)raw - offset) * AMPS_PER_LSB; // no minus: CSA inverts, but + current flows up the shunt (measured 2026-11-15)
 }
 
 bool adc_to_temp(uint16_t raw, float *temp_c)

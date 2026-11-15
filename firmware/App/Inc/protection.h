@@ -13,6 +13,7 @@
 #define PROT_SRC_NTC_FAULT (1U << 4) // NTC shorted or open
 #define PROT_SRC_NO_ADC    (1U << 5) // no ADC samples yet, limits cannot be checked
 #define PROT_SRC_ENCODER   (1U << 6) // ENC_BAD_TRIP bad encoder frames in a row while driving
+#define PROT_SRC_OVERCUR   (1U << 7) // |i| > CUR_TRIP_A on any phase, CUR_TRIP_SAMPLES in a row
 
 mod_status_t protection_init(void);
 void protection_poll(void);

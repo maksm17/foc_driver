@@ -37,6 +37,7 @@ static volatile float iq_ref;
 static volatile float ol_vd;
 static volatile uint16_t ol_theta;
 static volatile uint16_t last_mech; // last good encoder angle, for the main loop
+static uint32_t overcur_in_row; // ISR only
 
 static void zero_voltage(void)
 {
@@ -58,11 +59,35 @@ static bool read_encoder(uint16_t *mech)
     return true;
 }
 
+static bool overcurrent(const float i[ADC_PHASES])
+{
+    bool over = false;
+    for (uint32_t k = 0U; k < ADC_PHASES; k++)
+    {
+        if (i[k] > CUR_TRIP_A || i[k] < -CUR_TRIP_A)
+        {
+            over = true;
+        }
+    }
+    overcur_in_row = over ? overcur_in_row + 1U : 0U;
+    return overcur_in_row >= CUR_TRIP_SAMPLES;
+}
+
 static void motor_isr(void)
 {
     if (!pwm_outputs_enabled() || protection_tripped() != 0U)
     {
+        overcur_in_row = 0U;
         cur_loop_reset(&loop);
+        zero_voltage();
+        return;
+    }
+
+    float i[ADC_PHASES];
+    adc_currents(i);
+    if (overcurrent(i)) // first, in every mode: calibration drives current too
+    {
+        protection_trip(PROT_SRC_OVERCUR);
         zero_voltage();
         return;
     }
@@ -81,9 +106,6 @@ static void motor_isr(void)
         pwm_set_duty(d.a, d.b, d.c);
         return;
     }
-
-    float i[ADC_PHASES];
-    adc_currents(i);
 
     if (!enc_ok)
     {

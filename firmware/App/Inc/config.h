@@ -19,6 +19,7 @@
 #define ADC_CUR_OFFSET_TOL     150.0f  // [LSB] ~3 A; farther from nominal = CSA off or current flowing
 #define ADC_CAL_SAMPLES        1024U   // 51 ms at 20 kHz
 #define ADC_CAL_TIMEOUT_MS     100U    // must stay below WDG_TIMEOUT_MS (loop is blocked)
+#define ADC_STAT_SAMPLES       1024U   // 'cur stat': 51 ms at 20 kHz, same timeout as calibration
 
 #define VBUS_R_TOP 100000.0f // voltage divider top resistor [Ohm]
 #define VBUS_R_BOT 4700.0f // voltage divider bottom resistor [Ohm]
@@ -67,6 +68,10 @@
 #define CUR_KI      0.0f  // [V/(A*s)]
 #define CUR_MAX_MOD 0.95f // keep low-side FETs on long enough for the current sample
 #define CUR_REF_MAX 1.0f  // [A] |id_ref|, |iq_ref| limit for first tests
+
+// Software overcurrent trip (DRV VDS OCP catches fast shorts, this catches a runaway loop)
+#define CUR_TRIP_A       5.0f // [A] any phase; above noise spikes (~1.7 A), far below ADC limit (~41 A)
+#define CUR_TRIP_SAMPLES 2U   // in a row: one noise spike must not trip
 
 // Voltage mode (calibration): the supply limit does NOT limit phase current (1 A at 24 V = ~11 A in 0.2 Ohm)
 #define CAL_VD_MAX 0.5f // [V] ~2.5 A at R = 0.2 Ohm; start tests at 0.1..0.2 V

@@ -23,6 +23,16 @@ void adc_currents(float amps[ADC_PHASES]); // latest phase currents [A]
 void adc_raw_currents(uint16_t raw[ADC_PHASES]);
 float adc_current_offset(uint32_t phase); // [LSB]
 
+typedef struct {
+    float mean;   // [LSB] average raw value
+    float stddev; // [LSB] noise
+    uint16_t min; // [LSB] raw
+    uint16_t max; // [LSB] raw
+} adc_noise_t;
+
+// collect ADC_STAT_SAMPLES samples per phase (works with MOE = 0 or 1); blocks ~51 ms
+mod_status_t adc_noise_stats(adc_noise_t out[ADC_PHASES]);
+
 typedef void (*adc_callback_t)(void);
 void adc_set_callback(adc_callback_t cb); // cb runs inside the ADC ISR after every sample: keep it short
 

@@ -63,7 +63,7 @@ static const cli_cmd_t commands[] = {
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
     { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
-    { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
+    { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
 };
@@ -342,6 +342,7 @@ static const char *const source_names[] = {
     "NTC_FAULT  temperature sensor shorted or open",
     "NO_ADC     no ADC samples, limits unknown",
     "ENCODER    too many bad encoder frames in a row",
+    "OVERCUR    phase current above CUR_TRIP_A",
 };
 
 #define SOURCE_COUNT (sizeof(source_names) / sizeof(source_names[0]))
@@ -580,6 +581,35 @@ static void cur_calibrate(void)
     printf("OK\n");
 }
 
+static const char phase_names[ADC_PHASES] = { 'A', 'B', 'C' };
+
+static void cur_stat(void)
+{
+    if (!drv_is_enabled()) // asleep CSA: ~0 V, statistics of nothing
+    {
+        printf("ERR drv is off, run 'drv on' first\n");
+        return;
+    }
+    adc_noise_t s[ADC_PHASES];
+    if (adc_noise_stats(s) != MOD_OK)
+    {
+        printf("ERR no ADC samples\n");
+        return;
+    }
+    printf("%u samples, MOE %u, all in LSB (1 LSB = ", (unsigned)ADC_STAT_SAMPLES, pwm_outputs_enabled() ? 1U : 0U);
+    print_tenths(AMPS_PER_LSB * 1000.0f);
+    printf(" mA)\n");
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        printf("%c: mean ", phase_names[i]);
+        print_tenths(s[i].mean);
+        printf("  min %4u  max %4u  p-p %3u  std ", (unsigned)s[i].min, (unsigned)s[i].max,
+               (unsigned)(s[i].max - s[i].min));
+        print_tenths(s[i].stddev);
+        printf(" = %ld mA\n", (long)lroundf(s[i].stddev * AMPS_PER_LSB * 1000.0f));
+    }
+}
+
 static void cmd_cur(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "cal") == 0)
@@ -587,9 +617,14 @@ static void cmd_cur(int argc, char **argv)
         cur_calibrate();
         return;
     }
+    if (argc == 2 && strcmp(argv[1], "stat") == 0)
+    {
+        cur_stat();
+        return;
+    }
     if (argc != 1)
     {
-        printf("usage: cur [cal]\n");
+        printf("usage: cur [cal|stat]\n");
         return;
     }
     if (adc_sample_count() == 0U)
@@ -598,7 +633,6 @@ static void cmd_cur(int argc, char **argv)
         return;
     }
 
-    static const char phase_names[ADC_PHASES] = { 'A', 'B', 'C' };
     uint16_t raw[ADC_PHASES];
     float amps[ADC_PHASES];
     adc_raw_currents(raw);

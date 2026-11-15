@@ -3,6 +3,7 @@
 #include "config.h"
 #include "main.h"
 
+#include <math.h>
 #include <stddef.h>
 
 /*
@@ -29,6 +30,14 @@ static volatile float cur_offset[ADC_PHASES] = {
 static volatile uint32_t cal_left; // > 0: ISR adds samples to cal_sum
 static volatile uint32_t cal_sum[ADC_PHASES];
 static bool calibrated;
+
+#define STAT_REF ((int32_t)ADC_CUR_OFFSET_NOMINAL) // sums of (raw - ref): small numbers, no float precision loss
+
+static volatile uint32_t stat_left; // > 0: ISR collects noise statistics
+static volatile int32_t stat_sum[ADC_PHASES];
+static volatile uint64_t stat_sum_sq[ADC_PHASES]; // 1024 * 4095^2 does not fit in 32 bits
+static volatile uint16_t stat_min[ADC_PHASES];
+static volatile uint16_t stat_max[ADC_PHASES];
 
 static volatile adc_callback_t sample_callback; // set by a higher layer, adc does not know what it does
 
@@ -76,10 +85,28 @@ void ADC1_2_IRQHandler(void) // overrides weak symbol from startup file, name mu
             {
                 cal_sum[i] += raw[i];
             }
+            if (stat_left > 0U)
+            {
+                int32_t d = (int32_t)raw[i] - STAT_REF;
+                stat_sum[i] += d;
+                stat_sum_sq[i] += (uint64_t)(d * d);
+                if (raw[i] < stat_min[i])
+                {
+                    stat_min[i] = raw[i];
+                }
+                if (raw[i] > stat_max[i])
+                {
+                    stat_max[i] = raw[i];
+                }
+            }
         }
         if (cal_left > 0U)
         {
             cal_left--;
+        }
+        if (stat_left > 0U)
+        {
+            stat_left--;
         }
 
         sample_count++;
@@ -136,6 +163,45 @@ mod_status_t adc_calibrate_offsets(void)
         cur_offset[i] = avg[i];
     }
     calibrated = true;
+    return MOD_OK;
+}
+
+mod_status_t adc_noise_stats(adc_noise_t out[ADC_PHASES])
+{
+    if (sample_count == 0U)
+    {
+        return MOD_FAIL;
+    }
+
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        stat_sum[i] = 0;
+        stat_sum_sq[i] = 0U;
+        stat_min[i] = UINT16_MAX;
+        stat_max[i] = 0U;
+    }
+    stat_left = ADC_STAT_SAMPLES; // last: from here the ISR starts collecting
+
+    uint32_t start = HAL_GetTick();
+    while (stat_left > 0U)
+    {
+        if (HAL_GetTick() - start > ADC_CAL_TIMEOUT_MS)
+        {
+            stat_left = 0U;
+            return MOD_FAIL;
+        }
+    }
+
+    const float n = (float)ADC_STAT_SAMPLES;
+    for (uint32_t i = 0U; i < ADC_PHASES; i++)
+    {
+        float mean_d = (float)stat_sum[i] / n;
+        float var = (float)stat_sum_sq[i] / n - mean_d * mean_d; // mean of squares - square of mean
+        out[i].mean = (float)STAT_REF + mean_d;
+        out[i].stddev = (var > 0.0f) ? sqrtf(var) : 0.0f; // var < 0 only from rounding
+        out[i].min = stat_min[i];
+        out[i].max = stat_max[i];
+    }
     return MOD_OK;
 }
 
