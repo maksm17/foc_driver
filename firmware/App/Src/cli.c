@@ -47,6 +47,7 @@ static void cmd_enc(int argc, char **argv);
 static void cmd_cur(int argc, char **argv);
 static void cmd_motor(int argc, char **argv);
 static void cmd_calib(int argc, char **argv);
+static void cmd_pwm(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -64,6 +65,7 @@ static const cli_cmd_t commands[] = {
     { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
     { "cur",    cmd_cur,    "cur [cal]: phase currents, offsets; cal needs drv on" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
+    { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -234,6 +236,11 @@ static void cmd_drv(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "on") == 0)
     {
+        if (drv_is_enabled()) // re-config would mask nFAULT while the bridge may be switching
+        {
+            printf("ERR drv already on (use 'drv off' first)\n");
+            return;
+        }
         if (protection_tripped() != 0U)
         {
             printf("ERR fault latched (0x%lX): run 'fault clear' first\n", (unsigned long)protection_tripped());
@@ -885,4 +892,26 @@ void cli_poll(void)
         uint32_t raw;
         (void)enc_read(&angle, &raw);
     }
+}
+
+static void print_duty(const char *name, uint32_t ccr, uint32_t arr)
+{
+    printf("  %s CCR %4lu = ", name, (unsigned long)ccr);
+    print_tenths(100.0f * (float)ccr / (float)arr);
+    printf(" %%\n");
+}
+
+static void cmd_pwm(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    pwm_regs_t r = pwm_regs();
+    printf("BDTR  0x%08lX  MOE %s\n", (unsigned long)r.bdtr, pwm_outputs_enabled() ? "1 (bridge on)" : "0 (off)");
+    printf("CCER  0x%04lX  (0x0555 or more = 6 phase pins enabled)\n", (unsigned long)r.ccer);
+    printf("CCMR1 0x%08lX  CCMR2 0x%08lX  (0x6868 = PWM mode 1 + preload)\n",
+           (unsigned long)r.ccmr1, (unsigned long)r.ccmr2);
+    printf("ARR   %lu\n", (unsigned long)r.arr);
+    print_duty("A", r.ccr_a, r.arr);
+    print_duty("B", r.ccr_b, r.arr);
+    print_duty("C", r.ccr_c, r.arr);
 }
