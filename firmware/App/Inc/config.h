@@ -62,6 +62,8 @@
 #define MOTOR_POLE_PAIRS 20U    // 40 poles: datasheet and calib 2026-11-21
 #define MOTOR_R_PHASE    0.092f // [Ohm] per phase, two-point vd 400/500 mV 2026-11-21; datasheet 0.186 = phase to phase
 #define MOTOR_L_PHASE    37e-6f // [H] per phase (d axis), decay test at 350 mV / 2.8 A, tau 390..410 us 2026-11-21
+#define MOTOR_FLUX_WB    2.76e-3f // [Wb] magnet flux linkage, back-EMF |v| at 166 rpm, 1 V limit 2026-11-21; Kv 90 gives 3.07e-3
+#define MOTOR_KT         (1.5f * (float)MOTOR_POLE_PAIRS * MOTOR_FLUX_WB) // [Nm/A] motor shaft, before the gearbox: 0.083
 
 // Current loop: PI cancels the motor's L/R pole, what is left reacts like 1st order with 1/(2 pi CUR_BW_HZ)
 #define CUR_BW_HZ   1000.0f // ~f_isr / 20: faster fights the 1.5-period delay and rings
@@ -71,6 +73,7 @@
 #define CUR_FILT_SHIFT 6U // display filter of id/iq/vd/vq: 1/64 per ISR = ~3 ms
 #define CUR_MAX_MOD 0.95f // keep low-side FETs on long enough for the current sample
 #define CUR_REF_MAX 1.0f  // [A] |id_ref|, |iq_ref| limit for first tests
+#define VEL_FC_HZ   10.0f // speed filter for display: 1 count per 50 us = 7.7 rad/s steps, needs a slow filter
 
 // Software overcurrent trip (DRV VDS OCP catches fast shorts, this catches a runaway loop)
 #define CUR_TRIP_A       5.0f // [A] any phase; above noise spikes (~1.7 A), far below ADC limit (~41 A)
@@ -98,6 +101,14 @@
 #define LM_MIN_A        1.0f // [A] starting current needed for a usable decay
 #define LM_TIMEOUT_MS   600U // CLI waits at most this (test ~360 ms, watchdog fed while waiting)
 #define CAL_OFFSET_TOL_DEG 20U // [deg el] max forward/backward offset difference
+// Current loop step test: PI at theta = 0 (no encoder), id_ref low -> high, id and vd recorded and averaged
+#define STEP_HOLD_SAMPLES 64U  // 3.2 ms at the low ref before each step: > 10 tau of the loop
+#define STEP_PRE_SAMPLES  16U  // recorded before the step
+#define STEP_LEN          64U  // recorded samples per step (pre + 2.4 ms after)
+#define STEP_REPS         64U  // steps averaged: noise / 8
+#define STEP_TAIL         16U  // last samples averaged as the final value
+#define STEP_MIN_A        0.1f // [A] smallest measured step that gives a usable t63
+#define STEP_TIMEOUT_MS   600U // test ~410 ms
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
 #define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz

@@ -50,6 +50,7 @@ static void cmd_motor(int argc, char **argv);
 static void cmd_calib(int argc, char **argv);
 static void cmd_pwm(int argc, char **argv);
 static void motor_decay(int argc, char **argv);
+static void motor_step(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -64,7 +65,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
-    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | idq <mA d> <mA q> | dq" },
+    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop|curve]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
@@ -780,8 +781,11 @@ static void cmd_motor(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "dq") == 0)
     {
         motor_dq_t m = motor_dq();
-        printf("id %ld mA, iq %ld mA, vd %ld mV, vq %ld mV\n", (long)lroundf(m.id * 1000.0f),
+        printf("id %ld mA, iq %ld mA, vd %ld mV, vq %ld mV, w ", (long)lroundf(m.id * 1000.0f),
                (long)lroundf(m.iq * 1000.0f), (long)lroundf(m.vd * 1000.0f), (long)lroundf(m.vq * 1000.0f));
+        print_tenths(m.w_mech);
+        printf(" rad/s (%ld rpm), w_el %ld rad/s\n", (long)lroundf(m.w_mech * 60.0f / 6.2831853f),
+               (long)lroundf(m.w_mech * (float)MOTOR_POLE_PAIRS));
         return;
     }
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "decay") == 0)
@@ -789,7 +793,12 @@ static void cmd_motor(int argc, char **argv)
         motor_decay(argc, argv);
         return;
     }
-    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | idq <mA> <mA> | dq\n");
+    if (argc == 4 && strcmp(argv[1], "step") == 0)
+    {
+        motor_step(argc, argv);
+        return;
+    }
+    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | step <mA> <mA> | idq <mA> <mA> | dq\n");
 }
 
 static void motor_decay(int argc, char **argv)
@@ -1163,4 +1172,84 @@ static void cmd_pwm(int argc, char **argv)
     print_duty("A", r.ccr_a, r.arr);
     print_duty("B", r.ccr_b, r.arr);
     print_duty("C", r.ccr_c, r.arr);
+}
+
+static void motor_step(int argc, char **argv)
+{
+    (void)argc;
+    char *end_lo;
+    char *end_hi;
+    long lo = strtol(argv[2], &end_lo, 10);
+    long hi = strtol(argv[3], &end_hi, 10);
+    if (*end_lo != '\0' || *end_hi != '\0' || end_lo == argv[2] || end_hi == argv[3])
+    {
+        printf("usage: motor step <mA lo> <mA hi>\n");
+        return;
+    }
+    if (!motor_step_start((float)lo / 1000.0f, (float)hi / 1000.0f))
+    {
+        printf("ERR run 'motor on' first\n");
+        return;
+    }
+    uint32_t t0 = board_millis();
+    while (motor_step_busy() && board_millis() - t0 < STEP_TIMEOUT_MS)
+    {
+        watchdog_poll(adc_sample_count());
+    }
+    if (motor_step_busy() || protection_tripped() != 0U || !pwm_outputs_enabled())
+    {
+        motor_stop();
+        printf("ERR step test stopped (trip or timeout), see 'fault'\n");
+        return;
+    }
+
+    static float id[STEP_LEN];
+    static float vd[STEP_LEN];
+    motor_step_result(id, vd);
+    const long us = lroundf(CTRL_TS_S * 1e6f);
+    printf("us\tid mA\tvd mV (ref step at 0 us)\n");
+    for (uint32_t k = 0U; k < STEP_LEN; k++)
+    {
+        printf("%ld\t%ld\t%ld\n", ((long)k - (long)STEP_PRE_SAMPLES) * us, (long)lroundf(id[k] * 1000.0f),
+               (long)lroundf(vd[k] * 1000.0f));
+    }
+
+    float i0 = 0.0f;
+    for (uint32_t k = 0U; k < STEP_PRE_SAMPLES; k++)
+    {
+        i0 += id[k];
+    }
+    i0 /= (float)STEP_PRE_SAMPLES;
+    float i1 = 0.0f;
+    for (uint32_t k = STEP_LEN - STEP_TAIL; k < STEP_LEN; k++)
+    {
+        i1 += id[k];
+    }
+    i1 /= (float)STEP_TAIL;
+    float span = i1 - i0;
+    printf("start %ld mA, end %ld mA", (long)lroundf(i0 * 1000.0f), (long)lroundf(i1 * 1000.0f));
+    if (fabsf(span) < STEP_MIN_A)
+    {
+        printf(", ERR step < %ld mA, nothing to measure\n", (long)lroundf(STEP_MIN_A * 1000.0f));
+        return;
+    }
+
+    float t63 = -1.0f;
+    float peak = 0.0f;
+    for (uint32_t k = STEP_PRE_SAMPLES; k < STEP_LEN; k++)
+    {
+        float y = (id[k] - i0) / span; // 0 = start, 1 = end, sign of the step does not matter
+        float y_prev = (id[k - 1U] - i0) / span;
+        if (t63 < 0.0f && y >= 0.632f)
+        {
+            float frac = (y > y_prev) ? (0.632f - y_prev) / (y - y_prev) : 0.0f;
+            t63 = ((float)(k - 1U - STEP_PRE_SAMPLES) + frac) * CTRL_TS_S;
+        }
+        if (y > peak)
+        {
+            peak = y;
+        }
+    }
+    printf(", t63 %ld us, overshoot %ld %%", (long)lroundf(t63 * 1e6f), (long)lroundf((peak - 1.0f) * 100.0f));
+    printf(", vd jump %ld mV\n", (long)lroundf((vd[STEP_PRE_SAMPLES] - vd[STEP_PRE_SAMPLES - 1U]) * 1000.0f));
 }

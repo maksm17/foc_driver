@@ -30,6 +30,7 @@ typedef enum {
     MODE_VOLTAGE, // open loop: angle and voltage set by software
     MODE_VQ,      // encoder angle, fixed q voltage, no PI: checks the calibrated offset
     MODE_DECAY,   // inductance test: vd at 0 deg, then 0 V, record phase A
+    MODE_STEP,    // current loop test: PI at 0 deg, id_ref low then high, record id and vd
 } motor_mode_t;
 
 static cur_loop_t loop;
@@ -45,11 +46,20 @@ static float lm_sum[LM_LEN];    // phase A summed over LM_REPS decays
 static volatile float lm_vd;
 static volatile uint32_t lm_tick;
 static volatile uint32_t lm_rep;
+static float st_id_sum[STEP_LEN];
+static float st_vd_sum[STEP_LEN];
+static volatile float st_lo;
+static volatile float st_hi;
+static volatile uint32_t st_tick;
+static volatile uint32_t st_rep;
 static volatile motor_dq_t dq_filt; // for the CLI only
 static volatile uint32_t ol_phase; // full 2^32 = one electrical turn, wraps by itself
 static volatile uint32_t ol_step;  // added every ISR, two's complement = backwards
 static volatile uint16_t last_mech; // last good encoder angle, for the main loop
 static uint32_t overcur_in_row; // ISR only
+static angle_track_t track;      // ISR only
+static bool track_ok;            // ISR only: false = next good angle restarts tracking
+static vel_filt_t vel;
 
 static void zero_voltage(void)
 {
@@ -68,6 +78,16 @@ static bool read_encoder(uint16_t *mech)
         return false;
     }
     last_mech = *mech;
+    if (track_ok)
+    {
+        angle_track_update(&track, *mech);
+        vel_update(&vel, track.delta);
+    }
+    else
+    {
+        angle_track_init(&track, *mech);
+        track_ok = true;
+    }
     return true;
 }
 
@@ -90,6 +110,8 @@ static void motor_isr(void)
     if (!pwm_outputs_enabled() || protection_tripped() != 0U)
     {
         overcur_in_row = 0U;
+        track_ok = false; // encoder not read while stopped: the first delta after a restart would be garbage
+        vel_reset(&vel);
         cur_loop_reset(&loop);
         zero_voltage();
         return;
@@ -154,6 +176,36 @@ static void motor_isr(void)
         return;
     }
 
+    if (mode == MODE_STEP)
+    {
+        uint32_t t = st_tick;
+        cur_in_t in = { .ia = i[0], .ib = i[1], .ic = i[2], .sin_th = 0.0f, .cos_th = 1.0f,
+                        .vbus = adc_to_vbus(adc_raw_vbus()),
+                        .id_ref = (t < STEP_HOLD_SAMPLES) ? st_lo : st_hi, .iq_ref = 0.0f };
+        foc_duty_t d = cur_loop_update(&loop, &in);
+        pwm_set_duty(d.a, d.b, d.c);
+        if (t >= STEP_HOLD_SAMPLES - STEP_PRE_SAMPLES)
+        {
+            uint32_t k = t - (STEP_HOLD_SAMPLES - STEP_PRE_SAMPLES);
+            st_id_sum[k] += loop.i.d;
+            st_vd_sum[k] += loop.v.d; // voltage computed now, applied from the next PWM period
+        }
+        t++;
+        if (t >= STEP_HOLD_SAMPLES - STEP_PRE_SAMPLES + STEP_LEN)
+        {
+            t = 0U;
+            st_rep++;
+            if (st_rep >= STEP_REPS)
+            {
+                ol_vd = 0.0f;
+                ol_step = 0U;
+                mode = MODE_VOLTAGE;
+            }
+        }
+        st_tick = t;
+        return;
+    }
+
     if (!enc_ok || !angle_ok)
     {
         zero_voltage(); // never drive with an old or uncalibrated angle
@@ -197,6 +249,8 @@ mod_status_t motor_init(void)
 {
     cur_loop_init(&loop, CUR_KP, CUR_KI, CTRL_TS_S, CUR_MAX_MOD);
     cur_loop_set_vlimit(&loop, CUR_V_LIMIT);
+    vel_init(&vel, VEL_FC_HZ, CTRL_TS_S);
+    track_ok = false;
     mode = MODE_CURRENT;
     id_ref = 0.0f;
     iq_ref = 0.0f;
@@ -313,6 +367,42 @@ void motor_decay_result(float out[LM_LEN])
     }
 }
 
+bool motor_step_start(float id_lo, float id_hi)
+{
+    if (!pwm_outputs_enabled() || mode == MODE_DECAY || mode == MODE_STEP)
+    {
+        return false;
+    }
+    mode = MODE_VOLTAGE; // ISR outputs 0 V and resets the loop while we clear the sums
+    ol_vd = 0.0f;
+    ol_step = 0U;
+    for (uint32_t k = 0U; k < STEP_LEN; k++)
+    {
+        st_id_sum[k] = 0.0f;
+        st_vd_sum[k] = 0.0f;
+    }
+    st_lo = clamp_ref(id_lo);
+    st_hi = clamp_ref(id_hi);
+    st_tick = 0U;
+    st_rep = 0U;
+    mode = MODE_STEP;
+    return true;
+}
+
+bool motor_step_busy(void)
+{
+    return mode == MODE_STEP && pwm_outputs_enabled();
+}
+
+void motor_step_result(float id[STEP_LEN], float vd[STEP_LEN])
+{
+    for (uint32_t k = 0U; k < STEP_LEN; k++)
+    {
+        id[k] = st_id_sum[k] / (float)STEP_REPS;
+        vd[k] = st_vd_sum[k] / (float)STEP_REPS;
+    }
+}
+
 bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
 {
     if (pole_pairs != MOTOR_POLE_PAIRS || (dir != 1 && dir != -1))
@@ -328,7 +418,8 @@ bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
 
 motor_dq_t motor_dq(void)
 {
-    motor_dq_t r = { .id = dq_filt.id, .iq = dq_filt.iq, .vd = dq_filt.vd, .vq = dq_filt.vq };
+    float dir = (angle_ok && el_dir < 0) ? -1.0f : 1.0f;
+    motor_dq_t r = { .id = dq_filt.id, .iq = dq_filt.iq, .vd = dq_filt.vd, .vq = dq_filt.vq, .w_mech = dir * vel.value };
     return r;
 }
 
