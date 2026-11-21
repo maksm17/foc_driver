@@ -67,7 +67,7 @@ static const cli_cmd_t commands[] = {
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
     { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
-    { "calib",  cmd_calib,  "calib [start [mV]|stop|curve]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
+    { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
 };
 
@@ -1013,7 +1013,21 @@ static void cmd_calib(int argc, char **argv)
         calib_print_curve();
         return;
     }
-    printf("usage: calib [start [mV]|stop|curve]\n");
+    if ((argc == 2 || argc == 3) && strcmp(argv[1], "comp") == 0)
+    {
+        if (argc == 3)
+        {
+            bool on = strcmp(argv[2], "on") == 0;
+            if ((!on && strcmp(argv[2], "off") != 0) || !motor_comp_enable(on))
+            {
+                printf("ERR usage: calib comp on|off (on needs a curve from 'calib start')\n");
+                return;
+            }
+        }
+        printf("encoder compensation %s\n", motor_comp_active() ? "on" : "off");
+        return;
+    }
+    printf("usage: calib [start [mV]|stop|curve|comp [on|off]]\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

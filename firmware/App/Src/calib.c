@@ -249,6 +249,23 @@ static void center_offset(void)
     }
 }
 
+// all bins or nothing: a table with holes would correct part of the turn with garbage
+static void load_comp(void)
+{
+    static int16_t table[CURVE_BINS];
+    for (uint32_t b = 0U; b < CURVE_BINS; b++)
+    {
+        int32_t e;
+        int32_t lag;
+        if (!calib_curve(b, &e, &lag))
+        {
+            return;
+        }
+        table[b] = (int16_t)e;
+    }
+    (void)motor_set_comp(table);
+}
+
 void calib_poll(void)
 {
     if (!running())
@@ -305,6 +322,7 @@ void calib_poll(void)
                 fail(CALIB_ERR_CONFIG);
                 return;
             }
+            load_comp();
             motor_stop();
             state = CALIB_DONE;
         }

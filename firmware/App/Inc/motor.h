@@ -37,6 +37,11 @@ void motor_set_vq(float vq);
 // calibration result for the ISR; false (nothing changed) if pole_pairs != MOTOR_POLE_PAIRS or dir not +-1
 bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir);
 bool motor_angle_ok(void); // false = current and vq modes output 0 V
+// encoder error table from 'calib curve', 2^CAL_CURVE_BITS bins per mech turn [counts el], interpolated in the ISR
+// motor_set_angle clears it (new offset = old table means nothing); loading switches compensation on
+bool motor_set_comp(const int16_t table[1U << CAL_CURVE_BITS]); // false if no angle calibration
+bool motor_comp_enable(bool on); // false if no table loaded
+bool motor_comp_active(void);
 motor_dq_t motor_dq(void); // current mode only, filtered ~3 ms, for display
 
 // inductance test: LM_REPS x (vd at 0 deg, then 0 V), phase A recorded around each step and summed

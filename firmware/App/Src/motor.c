@@ -61,6 +61,24 @@ static angle_track_t track;      // ISR only
 static bool track_ok;            // ISR only: false = next good angle restarts tracking
 static vel_filt_t vel;
 
+#define COMP_BINS  (1U << CAL_CURVE_BITS)
+#define COMP_SHIFT (ENC_BITS - CAL_CURVE_BITS) // mech counts per bin = 2^COMP_SHIFT
+#define COMP_HALF  (1U << (COMP_SHIFT - 1U))   // each bin's value belongs to its centre
+static int16_t comp_table[COMP_BINS];
+static volatile bool comp_loaded;
+static volatile bool comp_on;
+
+static int32_t comp_error(uint16_t mech)
+{
+    uint32_t x = ((uint32_t)mech - COMP_HALF) & ANGLE_MASK; // 0 = centre of bin 0
+    uint32_t i0 = x >> COMP_SHIFT;
+    uint32_t i1 = (i0 + 1U) & (COMP_BINS - 1U);              // after bin 63 comes bin 0
+    int32_t frac = (int32_t)(x & ((1U << COMP_SHIFT) - 1U));
+    int32_t e0 = comp_table[i0];
+    int32_t e1 = comp_table[i1];
+    return e0 + (e1 - e0) * frac / (int32_t)(1U << COMP_SHIFT);
+}
+
 static void zero_voltage(void)
 {
     pwm_set_duty(DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE, DUTY_ZERO_VOLTAGE);
@@ -213,6 +231,10 @@ static void motor_isr(void)
     }
 
     uint16_t el = angle_elec(mech, MOTOR_POLE_PAIRS, el_offset, el_dir);
+    if (comp_on)
+    {
+        el = (uint16_t)(((int32_t)el - comp_error(mech)) & (int32_t)ANGLE_MASK); // err = encoder - true
+    }
 
     if (mode == MODE_VQ)
     {
@@ -410,6 +432,8 @@ bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
         return false; // the ISR uses MOTOR_POLE_PAIRS: a different count would give a wrong angle
     }
     angle_ok = false; // offset and dir change together, never half-updated
+    comp_on = false;
+    comp_loaded = false;
     el_offset = offset & ANGLE_MASK;
     el_dir = dir;
     angle_ok = true;
@@ -426,6 +450,37 @@ motor_dq_t motor_dq(void)
 bool motor_angle_ok(void)
 {
     return angle_ok;
+}
+
+bool motor_set_comp(const int16_t table[COMP_BINS])
+{
+    if (!angle_ok)
+    {
+        return false;
+    }
+    comp_on = false; // ISR stops reading the table while we write it
+    for (uint32_t b = 0U; b < COMP_BINS; b++)
+    {
+        comp_table[b] = table[b];
+    }
+    comp_loaded = true;
+    comp_on = true;
+    return true;
+}
+
+bool motor_comp_enable(bool on)
+{
+    if (on && !comp_loaded)
+    {
+        return false;
+    }
+    comp_on = on;
+    return true;
+}
+
+bool motor_comp_active(void)
+{
+    return comp_on;
 }
 
 motor_start_t motor_start(void)
