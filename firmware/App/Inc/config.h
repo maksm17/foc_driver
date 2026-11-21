@@ -5,6 +5,14 @@
 
 #define UART_RX_BUF_SIZE 128U // uart isr buffer size, must be power of 2
 
+// CAN (classic 1 Mbit/s for now; node ID goes to Flash params later)
+#define CAN_NODE_ID        1U     // 1..31, commands to this node use this ID
+#define CAN_BROADCAST_ID   0x000U // all nodes listen (e.g. emergency stop)
+#define CAN_REPLY_ID_BASE  0x100U // replies: 0x100 + node ID
+#define CAN_HEARTBEAT_ID_BASE 0x700U // heartbeat: 0x700 + node ID
+#define CAN_HEARTBEAT_MS   100U
+#define CAN_RX_BUF_SIZE    8U     // frames, must be power of 2
+
 #define CLI_LINE_MAX 64U // incl. terminating '\0'
 #define CLI_MAX_ARGS 8U // max number of words in a command line
 

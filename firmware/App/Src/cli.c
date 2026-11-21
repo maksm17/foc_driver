@@ -12,6 +12,7 @@
 #include "foc.h"
 #include "timing.h"
 #include "board.h"
+#include "can.h"
 #include "config.h"
 #include "uart.h"
 #include "watchdog.h"
@@ -49,6 +50,7 @@ static void cmd_cur(int argc, char **argv);
 static void cmd_motor(int argc, char **argv);
 static void cmd_calib(int argc, char **argv);
 static void cmd_pwm(int argc, char **argv);
+static void cmd_can(int argc, char **argv);
 static void motor_decay(int argc, char **argv);
 static void motor_step(int argc, char **argv);
 static void motor_inertia(void);
@@ -70,6 +72,7 @@ static const cli_cmd_t commands[] = {
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]|save]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
+    { "can",    cmd_can,    "CAN counters, error state and error types" },
 };
 
 #define CMD_COUNT (sizeof(commands) / sizeof(commands[0]))
@@ -1389,4 +1392,28 @@ static void motor_inertia(void)
         watchdog_poll(adc_sample_count()); // 200 rows take ~300 ms at 115200 baud, longer than the watchdog
     }
     printf("J = tau / (a_up - a_coast), tau = iq * Kt = iq * %ld mNm/A\n", (long)lroundf(MOTOR_KT * 1000.0f));
+}
+
+static const char *const can_err_names[CAN_ERR_TYPES] = {
+    "none", "stuff", "form", "ACK", "bit1", "bit0", "CRC", "-",
+};
+
+static void cmd_can(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    can_stats_t st;
+    can_get_stats(&st);
+    printf("rx %lu (drop %lu), tx %lu (drop %lu)\n",
+           (unsigned long)st.rx_count, (unsigned long)st.rx_drop,
+           (unsigned long)st.tx_count, (unsigned long)st.tx_drop);
+    printf("TEC %u REC %u, %s, bus-off recoveries %lu\n", st.tec, st.rec,
+           st.bus_off ? "BUS-OFF" : (st.error_passive ? "error passive" : "error active"),
+           (unsigned long)st.bus_off_count);
+    printf("errors:");
+    for (uint32_t i = 1U; i < CAN_ERR_TYPES - 1U; i++)
+    {
+        printf(" %s %lu", can_err_names[i], (unsigned long)st.err_count[i]);
+    }
+    printf("\n");
 }

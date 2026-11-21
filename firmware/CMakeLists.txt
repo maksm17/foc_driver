@@ -67,6 +67,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/App/Src/motor.c
     ${CMAKE_SOURCE_DIR}/App/Src/calib.c
     ${CMAKE_SOURCE_DIR}/App/Src/params.c
+    ${CMAKE_SOURCE_DIR}/App/Src/can.c
 )
 
 # Add include paths

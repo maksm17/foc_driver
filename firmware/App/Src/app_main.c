@@ -14,9 +14,35 @@
 #include "motor.h"
 #include "calib.h"
 #include "params.h"
+#include "can.h"
+#include "config.h"
 #include <stdio.h>
 
 // Start-up order and the main loop. main.c calls only app_init() and app_loop().
+
+// Stage 3 test, to be replaced by can_proto: heartbeat + echo of every received frame.
+static void can_test_poll(void)
+{
+    static uint32_t last_heartbeat_ms;
+    uint32_t now = board_millis();
+    if (now - last_heartbeat_ms >= CAN_HEARTBEAT_MS)
+    {
+        last_heartbeat_ms = now;
+        can_frame_t hb = { .id = CAN_HEARTBEAT_ID_BASE + CAN_NODE_ID, .len = 4U };
+        hb.data[0] = (uint8_t)now; // uptime [ms], little endian
+        hb.data[1] = (uint8_t)(now >> 8);
+        hb.data[2] = (uint8_t)(now >> 16);
+        hb.data[3] = (uint8_t)(now >> 24);
+        (void)can_send(&hb);
+    }
+
+    can_frame_t rx;
+    while (can_receive(&rx))
+    {
+        rx.id = CAN_REPLY_ID_BASE + CAN_NODE_ID;
+        (void)can_send(&rx);
+    }
+}
 
 static void module_status_handler(const char* module_name, mod_status_t status)
 {
@@ -83,6 +109,9 @@ void app_init(void)
     status = calib_init(); // after motor and params: loads the saved calibration into the motor
     module_status_handler("calib", status);
 
+    status = can_init(); // CAN_STBY = 0 already set by board_init
+    module_status_handler("can", status);
+
     status = watchdog_init(); // after all init steps; from now app_loop must keep running
     module_status_handler("watchdog", status);
 
@@ -96,5 +125,7 @@ void app_loop(void)
     watchdog_poll(adc_sample_count()); // refresh only if the ADC ISR is alive
     board_poll();
     calib_poll();
+    can_poll();
+    can_test_poll();
     cli_poll();
 }
