@@ -92,3 +92,44 @@ float mit_torque(const mit_cmd_t *cmd, float pos, float vel)
     }
     return tau;
 }
+
+void i2t_init(i2t_t *t, float i_cont, float limit, float i_max, float derate_start, float hold_frac)
+{
+    t->acc = 0.0f;
+    t->i_cont = i_cont;
+    t->cont2 = i_cont * i_cont;
+    t->i_max = i_max;
+    t->limit = limit;
+    t->derate_start = derate_start;
+    t->hold_frac = hold_frac;
+}
+
+void i2t_update(i2t_t *t, float i2, float ts)
+{
+    t->acc += (i2 - t->cont2) * ts; // above i_cont fills, below drains
+    if (t->acc < 0.0f)
+    {
+        t->acc = 0.0f; // a cold winding cannot store "negative heat"
+    }
+}
+
+float i2t_allowed(const i2t_t *t)
+{
+    float fill = t->acc / t->limit;
+    float i_hold = t->hold_frac * t->i_cont;
+    if (fill <= t->derate_start)
+    {
+        return t->i_max;
+    }
+    if (fill >= 1.0f)
+    {
+        return i_hold;
+    }
+    float k = (fill - t->derate_start) / (1.0f - t->derate_start); // 0..1: smooth, no jumping at the edge
+    return t->i_max + k * (i_hold - t->i_max);
+}
+
+float i2t_fill(const i2t_t *t)
+{
+    return t->acc / t->limit;
+}

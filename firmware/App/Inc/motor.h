@@ -21,6 +21,8 @@ typedef struct {
     float vd, vq; // [V] PI output
     float w_mech; // [rad/s] shaft speed (PLL), + = direction of + iq once calibrated, any mode with MOE = 1
     float pos_mech; // [rad] shaft position with turns, counted from the last 'motor on'; encoder modes only
+    float i2t_fill;  // 0..1 = winding heat model, 1 = full
+    float i_allowed; // [A] current |i| limit now (I2t)
 } motor_dq_t;
 
 mod_status_t motor_init(void);
@@ -58,6 +60,13 @@ void motor_step_result(float id[STEP_LEN], float vd[STEP_LEN]); // [A], [V] aver
 // MIT position mode: tau = kp (pos_ref - pos) + kd (0 - vel), iq = tau / Kt, limited to CUR_REF_MAX
 bool motor_mit_start(float kp, float kd); // holds the current position; false if MOE = 0, no calibration or gains < 0
 bool motor_mit_move(float pos_rel);       // [rad] target relative to the start position; false if not in MIT mode
+// speed mode = MIT with kp = 0: tau = kd (vel - w); vel clamped to MIT_VEL_MAX_RAD_S
+bool motor_vel_start(float kd, float vel); // false if MOE = 0, no calibration or kd < 0
+
+// inertia test: iq for INERTIA_UP_SAMPLES, then 0; speed and iq recorded every INERTIA_DECIM ISR. Rotor must turn freely
+bool motor_inertia_start(float iq); // false if MOE = 0, no calibration or already running
+bool motor_inertia_busy(void);
+void motor_inertia_result(float w[INERTIA_LEN], float iq[INERTIA_LEN]); // [rad/s], [A]
 
 // last good encoder angle [counts mech], updated by the ISR only while MOE = 1
 uint16_t motor_mech_angle(void);

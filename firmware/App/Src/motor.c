@@ -1,5 +1,6 @@
 #include "motor.h"
 
+#include <math.h>
 #include <stdbool.h>
 
 #include "adc.h"
@@ -33,6 +34,7 @@ typedef enum {
     MODE_DECAY,   // inductance test: vd at 0 deg, then 0 V, record phase A
     MODE_STEP,    // current loop test: PI at 0 deg, id_ref low then high, record id and vd
     MODE_MIT,     // position: spring + damper -> iq_ref -> current loop
+    MODE_INERTIA, // test: iq step, then coast; speed recorded
 } motor_mode_t;
 
 static cur_loop_t loop;
@@ -62,12 +64,14 @@ static uint32_t overcur_in_row; // ISR only
 static angle_track_t track;      // ISR only
 static bool track_ok;            // ISR only: false = next good angle restarts tracking
 static angle_pll_t pll;          // ISR only
+static i2t_t i2t;                // ISR writes, CLI reads
 
 // MIT command: main loop fills mit_new, then sets mit_pending; the ISR copies it whole (never half old, half new)
 typedef struct {
     float kp;
     float kd;
     float pos_rel; // [rad] target relative to where the shaft was at start
+    float vel_ref; // [rad/s]
     bool start;    // true = take the current position as the origin (no jump)
 } mit_new_t;
 static mit_new_t mit_new;
@@ -75,6 +79,10 @@ static volatile bool mit_pending;
 static mit_cmd_t mit;        // ISR only
 static float mit_origin;     // ISR only [rad]
 static volatile float pos_now; // [rad] for the CLI
+static float in_w[INERTIA_LEN];  // [rad/s]
+static float in_iq[INERTIA_LEN]; // [A] measured
+static volatile float in_iq_set;
+static volatile uint32_t in_tick;
 
 #define COMP_BINS  (1U << CAL_CURVE_BITS)
 #define COMP_SHIFT (ENC_BITS - CAL_CURVE_BITS) // mech counts per bin = 2^COMP_SHIFT
@@ -146,6 +154,7 @@ static void motor_isr(void)
         overcur_in_row = 0U;
         track_ok = false; // encoder not read while stopped: the first delta after a restart would be garbage
         pll.vel = 0.0f;
+        i2t_update(&i2t, 0.0f, CTRL_TS_S); // the winding cools while the bridge is off
         cur_loop_reset(&loop);
         zero_voltage();
         return;
@@ -156,6 +165,13 @@ static void motor_isr(void)
     if (overcurrent(i)) // first, in every mode: calibration drives current too
     {
         protection_trip(PROT_SRC_OVERCUR);
+        zero_voltage();
+        return;
+    }
+    i2t_update(&i2t, (2.0f / 3.0f) * (i[0] * i[0] + i[1] * i[1] + i[2] * i[2]), CTRL_TS_S); // = id^2 + iq^2, any mode
+    if (i2t_fill(&i2t) > I2T_TRIP_FILL)
+    {
+        protection_trip(PROT_SRC_I2T);
         zero_voltage();
         return;
     }
@@ -280,11 +296,26 @@ static void motor_isr(void)
             mit.kp = mit_new.kp;
             mit.kd = mit_new.kd;
             mit.pos_ref = mit_origin + mit_new.pos_rel;
+            mit.vel_ref = mit_new.vel_ref;
             mit_pending = false;
         }
         float tau = mit_torque(&mit, pos, dir_f * angle_pll_vel_rad(&pll));
         idr = 0.0f;
         iqr = tau / MOTOR_KT; // |tau| <= tau_max = CUR_REF_MAX * Kt
+    }
+    else if (mode == MODE_INERTIA)
+    {
+        idr = 0.0f;
+        iqr = (in_tick < INERTIA_UP_SAMPLES) ? in_iq_set : 0.0f;
+    }
+
+    float i_lim = i2t_allowed(&i2t);
+    float ref2 = idr * idr + iqr * iqr;
+    if (ref2 > i_lim * i_lim) // shorten the (d, q) vector, keep its direction: both axes heat the same
+    {
+        float k = i_lim / sqrtf(ref2);
+        idr *= k;
+        iqr *= k;
     }
 
     cur_in_t in;
@@ -299,6 +330,24 @@ static void motor_isr(void)
     foc_duty_t d = cur_loop_update(&loop, &in);
     pwm_set_duty(d.a, d.b, d.c);
 
+    if (mode == MODE_INERTIA)
+    {
+        uint32_t t = in_tick;
+        if (t % INERTIA_DECIM == 0U)
+        {
+            in_w[t / INERTIA_DECIM] = dir_f * angle_pll_vel_rad(&pll);
+            in_iq[t / INERTIA_DECIM] = loop.i.q; // measured in this ISR
+        }
+        t++;
+        if (t >= INERTIA_ALL_SAMPLES)
+        {
+            id_ref = 0.0f;
+            iq_ref = 0.0f;
+            mode = MODE_CURRENT; // done: no torque, main loop reads the table
+        }
+        in_tick = t;
+    }
+
     const float k = 1.0f / (float)(1UL << CUR_FILT_SHIFT);
     dq_filt.id += k * (loop.i.d - dq_filt.id);
     dq_filt.iq += k * (loop.i.q - dq_filt.iq);
@@ -311,6 +360,7 @@ mod_status_t motor_init(void)
     cur_loop_init(&loop, CUR_KP, CUR_KI, CTRL_TS_S, CUR_MAX_MOD);
     cur_loop_set_vlimit(&loop, CUR_V_LIMIT);
     track_ok = false;
+    i2t_init(&i2t, I2T_CONT_A, I2T_LIMIT_A2S, CUR_REF_MAX, I2T_DERATE_START, I2T_HOLD_FRAC);
     mit.vel_ref = 0.0f;
     mit.tau_ff = 0.0f;
     mit.tau_max = CUR_REF_MAX * MOTOR_KT;
@@ -471,7 +521,7 @@ static float clamp_abs(float x, float max)
     return (x > max) ? max : ((x < -max) ? -max : x);
 }
 
-static void mit_send(float kp, float kd, float pos_rel, bool start)
+static void mit_send(float kp, float kd, float pos_rel, float vel_ref, bool start)
 {
     uint32_t t0 = board_millis();
     while (mit_pending && pwm_outputs_enabled() && board_millis() - t0 < 2U)
@@ -481,6 +531,7 @@ static void mit_send(float kp, float kd, float pos_rel, bool start)
     mit_new.kp = clamp_abs(kp, MIT_KP_MAX);
     mit_new.kd = clamp_abs(kd, MIT_KD_MAX);
     mit_new.pos_rel = clamp_abs(pos_rel, MIT_POS_MAX_RAD);
+    mit_new.vel_ref = clamp_abs(vel_ref, MIT_VEL_MAX_RAD_S);
     mit_new.start = start;
     mit_pending = true;
 }
@@ -495,7 +546,7 @@ bool motor_mit_start(float kp, float kd)
     {
         return false;
     }
-    mit_send(kp, kd, 0.0f, true);
+    mit_send(kp, kd, 0.0f, 0.0f, true);
     mode = MODE_MIT; // after the command: the ISR never runs MIT with an old origin
     return true;
 }
@@ -506,8 +557,45 @@ bool motor_mit_move(float pos_rel)
     {
         return false;
     }
-    mit_send(mit_new.kp, mit_new.kd, pos_rel, false);
+    mit_send(mit_new.kp, mit_new.kd, pos_rel, 0.0f, false);
     return true;
+}
+
+bool motor_vel_start(float kd, float vel)
+{
+    if (!pwm_outputs_enabled() || !angle_ok || kd < 0.0f)
+    {
+        return false;
+    }
+    mit_send(0.0f, kd, 0.0f, vel, true); // kp = 0: no spring, only the damper pulls towards vel
+    mode = MODE_MIT;
+    return true;
+}
+
+bool motor_inertia_start(float iq)
+{
+    if (!pwm_outputs_enabled() || !angle_ok || mode == MODE_INERTIA)
+    {
+        return false;
+    }
+    in_iq_set = clamp_ref(iq);
+    in_tick = 0U;
+    mode = MODE_INERTIA;
+    return true;
+}
+
+bool motor_inertia_busy(void)
+{
+    return mode == MODE_INERTIA && pwm_outputs_enabled();
+}
+
+void motor_inertia_result(float w[INERTIA_LEN], float iq[INERTIA_LEN])
+{
+    for (uint32_t k = 0U; k < INERTIA_LEN; k++)
+    {
+        w[k] = in_w[k];
+        iq[k] = in_iq[k];
+    }
 }
 
 bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
@@ -529,7 +617,8 @@ motor_dq_t motor_dq(void)
 {
     float dir = (angle_ok && el_dir < 0) ? -1.0f : 1.0f;
     motor_dq_t r = { .id = dq_filt.id, .iq = dq_filt.iq, .vd = dq_filt.vd, .vq = dq_filt.vq, .w_mech = dir * angle_pll_vel_rad(&pll),
-                     .pos_mech = pos_now };
+                     .pos_mech = pos_now,
+                     .i2t_fill = i2t_fill(&i2t), .i_allowed = i2t_allowed(&i2t) };
     return r;
 }
 

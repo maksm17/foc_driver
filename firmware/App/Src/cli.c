@@ -51,6 +51,7 @@ static void cmd_calib(int argc, char **argv);
 static void cmd_pwm(int argc, char **argv);
 static void motor_decay(int argc, char **argv);
 static void motor_step(int argc, char **argv);
+static void motor_inertia(void);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -65,7 +66,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
-    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | dq" },
+    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | vel <uNm*s/rad> <mrad/s> | inertia | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]|save]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
@@ -346,6 +347,7 @@ static const char *const source_names[] = {
     "NO_ADC     no ADC samples, limits unknown",
     "ENCODER    too many bad encoder frames in a row",
     "OVERCUR    phase current above CUR_TRIP_A",
+    "I2T        winding heat model above I2T_TRIP_FILL",
 };
 
 #define SOURCE_COUNT (sizeof(source_names) / sizeof(source_names[0]))
@@ -787,7 +789,7 @@ static void cmd_motor(int argc, char **argv)
         printf(" rad/s (%ld rpm), w_el %ld rad/s, pos ", (long)lroundf(m.w_mech * 60.0f / 6.2831853f),
                (long)lroundf(m.w_mech * (float)MOTOR_POLE_PAIRS));
         print_tenths(m.pos_mech * 57.29578f);
-        printf(" deg\n");
+        printf(" deg, i2t %ld %%, limit %ld mA\n", (long)lroundf(m.i2t_fill * 100.0f), (long)lroundf(m.i_allowed * 1000.0f));
         return;
     }
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "decay") == 0)
@@ -816,6 +818,30 @@ static void cmd_motor(int argc, char **argv)
                (long)lroundf(CUR_REF_MAX * MOTOR_KT * 1e3f));
         return;
     }
+    if (argc == 4 && strcmp(argv[1], "vel") == 0)
+    {
+        char *end_d;
+        char *end_v;
+        long kd = strtol(argv[2], &end_d, 10);
+        long mrad = strtol(argv[3], &end_v, 10);
+        if (*end_d != '\0' || *end_v != '\0' || end_d == argv[2] || end_v == argv[3] || kd < 0)
+        {
+            printf("usage: motor vel <kd uNm*s/rad >= 0> <mrad/s>\n");
+            return;
+        }
+        if (!motor_vel_start((float)kd * 1e-6f, (float)mrad * 1e-3f))
+        {
+            printf("ERR run 'motor on' and calibrate first\n");
+            return;
+        }
+        printf("OK speed mode (max +-%ld mrad/s), 'motor dq' to watch\n", (long)lroundf(MIT_VEL_MAX_RAD_S * 1000.0f));
+        return;
+    }
+    if (argc == 2 && strcmp(argv[1], "inertia") == 0)
+    {
+        motor_inertia();
+        return;
+    }
     if (argc == 3 && strcmp(argv[1], "pos") == 0)
     {
         char *end;
@@ -838,7 +864,7 @@ static void cmd_motor(int argc, char **argv)
         motor_step(argc, argv);
         return;
     }
-    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | step <mA> <mA> | idq <mA> <mA> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | dq\n");
+    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | step <mA> <mA> | idq <mA> <mA> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | vel <uNm*s/rad> <mrad/s> | inertia | dq\n");
 }
 
 static void motor_decay(int argc, char **argv)
@@ -1331,4 +1357,36 @@ static void motor_step(int argc, char **argv)
     }
     printf(", t63 %ld us, overshoot %ld %%", (long)lroundf(t63 * 1e6f), (long)lroundf((peak - 1.0f) * 100.0f));
     printf(", vd jump %ld mV\n", (long)lroundf((vd[STEP_PRE_SAMPLES] - vd[STEP_PRE_SAMPLES - 1U]) * 1000.0f));
+}
+
+static void motor_inertia(void)
+{
+    if (!motor_inertia_start(INERTIA_IQ_A))
+    {
+        printf("ERR run 'motor on' and calibrate first\n");
+        return;
+    }
+    uint32_t t0 = board_millis();
+    while (motor_inertia_busy() && board_millis() - t0 < INERTIA_TIMEOUT_MS)
+    {
+        watchdog_poll(adc_sample_count());
+    }
+    if (motor_inertia_busy() || protection_tripped() != 0U || !pwm_outputs_enabled())
+    {
+        motor_stop();
+        printf("ERR inertia test stopped (trip or timeout), see 'fault'\n");
+        return;
+    }
+    static float w[INERTIA_LEN];
+    static float iq[INERTIA_LEN];
+    motor_inertia_result(w, iq);
+    const long ms_per_row = lroundf((float)INERTIA_DECIM * CTRL_TS_S * 1000.0f);
+    printf("ms\tiq mA\tw mrad/s (iq %ld mA until %ld ms, then 0)\n", (long)lroundf(INERTIA_IQ_A * 1000.0f),
+           (long)lroundf((float)INERTIA_UP_SAMPLES * CTRL_TS_S * 1000.0f));
+    for (uint32_t k = 0U; k < INERTIA_LEN; k++)
+    {
+        printf("%ld\t%ld\t%ld\n", (long)k * ms_per_row, (long)lroundf(iq[k] * 1000.0f), (long)lroundf(w[k] * 1000.0f));
+        watchdog_poll(adc_sample_count()); // 200 rows take ~300 ms at 115200 baud, longer than the watchdog
+    }
+    printf("J = tau / (a_up - a_coast), tau = iq * Kt = iq * %ld mNm/A\n", (long)lroundf(MOTOR_KT * 1000.0f));
 }

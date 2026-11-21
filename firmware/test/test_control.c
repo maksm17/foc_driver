@@ -196,6 +196,32 @@ static void test_mit(void)
     check_near("mit limit applies after tau_ff", mit_torque(&c, 0.5f, 0.0f), 0.083f, 1e-6f);
 }
 
+// desk values: i_cont 0.5 A, limit 2.25 A^2 s, i_max 1 A; current follows the allowed limit like the real loop
+static void test_i2t(void)
+{
+    const float ts = 50e-6f;
+    i2t_t t;
+    i2t_init(&t, 0.5f, 2.25f, 1.0f, 0.9f, 0.9f);
+    float t_derate = -1.0f;
+    float fill_max = 0.0f;
+    for (int k = 1; k <= 20 * 20000; k++) // 20 s asking for 1 A
+    {
+        float i = fminf(1.0f, i2t_allowed(&t));
+        i2t_update(&t, i * i + 0.0128f, ts); // + measured noise (85 mA per phase)
+        if (t_derate < 0.0f && i < 0.999f) { t_derate = (float)k * ts; }
+        if (i2t_fill(&t) > fill_max) { fill_max = i2t_fill(&t); }
+    }
+    check_near("i2t full current for (2.25*0.9)/0.76 = 2.7 s", t_derate, 2.68f, 0.05f);
+    check_near("i2t holds below trip (fill < 1.2)", fill_max < 1.2f ? 1.0f : 0.0f, 1.0f, 0.0f);
+    check_near("i2t long run current ~0.45..0.5 A", i2t_allowed(&t), 0.475f, 0.03f);
+    for (int k = 1; k <= 20 * 20000; k++) // 20 s at 0 A: drains at i_cont^2 = 0.25 A^2/s
+    {
+        i2t_update(&t, 0.0f, ts);
+    }
+    check_near("i2t cold again after rest", i2t_fill(&t), 0.0f, 1e-6f);
+    check_near("i2t full current again", i2t_allowed(&t), 1.0f, 1e-6f);
+}
+
 int main(void)
 {
     test_p_only_steady_error();
@@ -206,6 +232,7 @@ int main(void)
     test_loop_locked_rotor();
     test_loop_saturation_d_priority();
     test_mit();
+    test_i2t();
 
     printf("\n%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

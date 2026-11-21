@@ -79,6 +79,24 @@
 #define MIT_KP_MAX      1.0f   // [Nm/rad]
 #define MIT_KD_MAX      0.02f  // [Nm*s/rad] 0.02 * 17 rad/s = 0.34 Nm: far above the limit already
 #define MIT_POS_MAX_RAD 12.57f // [rad] = 2 turns each way from the start position
+#define MIT_VEL_MAX_RAD_S 15.0f // [rad/s] below the ~17 rad/s the 1 V loop limit allows
+
+// I2t winding protection. DESK TEST values now (CUR_REF_MAX 1 A); target, to be measured in stage 14:
+// i_cont 15 A, limit (40^2 - 15^2) * 2 s = 2750 A^2 s. ASSUMPTIONS, not datasheet: Eaglepower LA8308 lists only 22 A
+// continuous, rated with propeller airflow, which a robot joint does not have
+#define I2T_CONT_A       0.5f  // [A] |i| the winding can carry forever
+#define I2T_LIMIT_A2S    2.25f // [A^2 s] bathtub size: (1^2 - 0.5^2) * 3 s = 1 A for 3 s from cold
+#define I2T_DERATE_START 0.9f  // fill where the current limit starts to fall
+#define I2T_HOLD_FRAC    0.9f  // at full: limit = 0.9 * I2T_CONT_A, so noise cannot creep the fill up
+#define I2T_TRIP_FILL    1.2f  // fill that latches a trip: current did not follow the limit (bug, voltage mode)
+
+// Inertia test: iq = INERTIA_IQ_A from standstill, then iq = 0 (coast); J = tau / (a_up - a_coast), friction cancels
+#define INERTIA_IQ_A       1.0f // [A]
+#define INERTIA_UP_SAMPLES 1200U // 60 ms of torque: long enough to reach the 1 V limit
+#define INERTIA_ALL_SAMPLES 4000U // 200 ms total, the rest is coasting
+#define INERTIA_DECIM      20U  // record every 20 ISR = 1 ms
+#define INERTIA_LEN        (INERTIA_ALL_SAMPLES / INERTIA_DECIM) // 200 rows
+#define INERTIA_TIMEOUT_MS 400U
 
 // Software overcurrent trip (DRV VDS OCP catches fast shorts, this catches a runaway loop)
 #define CUR_TRIP_A       5.0f // [A] any phase; above noise spikes (~1.7 A), far below ADC limit (~41 A)
