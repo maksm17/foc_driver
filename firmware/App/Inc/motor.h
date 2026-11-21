@@ -19,7 +19,8 @@ typedef enum {
 typedef struct {
     float id, iq; // [A] measured
     float vd, vq; // [V] PI output
-    float w_mech; // [rad/s] shaft speed, + = direction of + iq once calibrated, any mode with MOE = 1
+    float w_mech; // [rad/s] shaft speed (PLL), + = direction of + iq once calibrated, any mode with MOE = 1
+    float pos_mech; // [rad] shaft position with turns, counted from the last 'motor on'; encoder modes only
 } motor_dq_t;
 
 mod_status_t motor_init(void);
@@ -53,6 +54,10 @@ void motor_decay_result(float out[LM_LEN]); // [A] averaged, LM_PRE_SAMPLES befo
 bool motor_step_start(float id_lo, float id_hi); // false if MOE = 0 or a test runs; refs clamped to CUR_REF_MAX
 bool motor_step_busy(void);
 void motor_step_result(float id[STEP_LEN], float vd[STEP_LEN]); // [A], [V] averaged, step at STEP_PRE_SAMPLES
+
+// MIT position mode: tau = kp (pos_ref - pos) + kd (0 - vel), iq = tau / Kt, limited to CUR_REF_MAX
+bool motor_mit_start(float kp, float kd); // holds the current position; false if MOE = 0, no calibration or gains < 0
+bool motor_mit_move(float pos_rel);       // [rad] target relative to the start position; false if not in MIT mode
 
 // last good encoder angle [counts mech], updated by the ISR only while MOE = 1
 uint16_t motor_mech_angle(void);

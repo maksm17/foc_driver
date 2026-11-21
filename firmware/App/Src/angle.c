@@ -82,3 +82,42 @@ float vel_update(vel_filt_t *v, int32_t delta)
     v->value += v->alpha * (raw - v->value);
     return v->value;
 }
+
+void angle_pll_init(angle_pll_t *p, float bw_hz, float ts, uint16_t raw)
+{
+    float w = TWO_PI_F * bw_hz;
+    p->kp = 2.0f * w;
+    p->ki = w * w;
+    p->ts = ts;
+    p->pos = (float)(raw & ANGLE_MASK);
+    p->vel = 0.0f;
+}
+
+void angle_pll_update(angle_pll_t *p, uint16_t raw)
+{
+    p->pos += p->vel * p->ts; // where the estimate expects the rotor now
+    float e = (float)(raw & ANGLE_MASK) - p->pos;
+    if (e > (float)ANGLE_HALF) // shortest way, as angle_diff
+    {
+        e -= (float)ANGLE_COUNTS;
+    }
+    else if (e < -(float)ANGLE_HALF)
+    {
+        e += (float)ANGLE_COUNTS;
+    }
+    p->pos += p->kp * p->ts * e;
+    p->vel += p->ki * p->ts * e;
+    if (p->pos >= (float)ANGLE_COUNTS) // keep pos in one turn: float stays exact to well below 1 count
+    {
+        p->pos -= (float)ANGLE_COUNTS;
+    }
+    else if (p->pos < 0.0f)
+    {
+        p->pos += (float)ANGLE_COUNTS;
+    }
+}
+
+float angle_pll_vel_rad(const angle_pll_t *p)
+{
+    return p->vel * RAD_PER_COUNT;
+}

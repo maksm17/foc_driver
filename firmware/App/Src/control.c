@@ -78,3 +78,17 @@ foc_duty_t cur_loop_update(cur_loop_t *cl, const cur_in_t *in)
     foc_ab_t v_ab = foc_inv_park(cl->v, in->sin_th, in->cos_th);
     return foc_svpwm(v_ab, in->vbus);
 }
+
+float mit_torque(const mit_cmd_t *cmd, float pos, float vel)
+{
+    float tau = cmd->kp * (cmd->pos_ref - pos) + cmd->kd * (cmd->vel_ref - vel) + cmd->tau_ff;
+    if (tau > cmd->tau_max) // after tau_ff: the limit is what the motor really gets
+    {
+        tau = cmd->tau_max;
+    }
+    else if (tau < -cmd->tau_max)
+    {
+        tau = -cmd->tau_max;
+    }
+    return tau;
+}

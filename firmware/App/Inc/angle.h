@@ -33,4 +33,18 @@ void vel_init(vel_filt_t *v, float fc_hz, float ts);
 void vel_reset(vel_filt_t *v);
 float vel_update(vel_filt_t *v, int32_t delta);
 
+// Speed by a tracking loop (PLL): an estimate (pos, vel) is pulled towards the encoder by a PI.
+// kp = 2 w, ki = w^2: critically damped, lag ~ 1/w instead of the slow low-pass filter
+typedef struct {
+    float pos; // [counts] estimated angle, 0..ANGLE_COUNTS
+    float vel; // [counts/s] estimated speed
+    float kp;  // [1/s]
+    float ki;  // [1/s^2]
+    float ts;  // [s]
+} angle_pll_t;
+
+void angle_pll_init(angle_pll_t *p, float bw_hz, float ts, uint16_t raw);
+void angle_pll_update(angle_pll_t *p, uint16_t raw);
+float angle_pll_vel_rad(const angle_pll_t *p); // [rad/s]
+
 #endif // ANGLE_H

@@ -123,6 +123,40 @@ static void test_velocity(void)
     check_near("vel reset", v.value, 0.0f, 0.0f);
 }
 
+// simulated shaft: speed step 0 -> 17 rad/s (our free-run speed), encoder quantized to whole counts
+static void test_pll(void)
+{
+    const float ts = 50e-6f;
+    const float w_set = 17.0f;
+    const float counts_per_rad = (float)ANGLE_COUNTS / 6.28318531f;
+    angle_pll_t p;
+    vel_filt_t f;
+    angle_pll_init(&p, 200.0f, ts, 16380U);
+    vel_init(&f, 10.0f, ts);
+    double shaft = 16380.0; // [counts], wraps through 0 during the test
+    uint16_t prev = 16380U;
+    float t_pll = -1.0f;
+    float t_lp = -1.0f;
+    float noise_max = 0.0f;
+    for (int k = 1; k <= 4000; k++) // 200 ms
+    {
+        shaft += (double)(w_set * counts_per_rad * ts);
+        uint16_t raw = (uint16_t)((long)floor(shaft) & (long)ANGLE_MASK);
+        angle_pll_update(&p, raw);
+        float lp = vel_update(&f, angle_diff(raw, prev));
+        prev = raw;
+        float t = (float)k * ts;
+        if (t_pll < 0.0f && angle_pll_vel_rad(&p) >= 0.9f * w_set) { t_pll = t; }
+        if (t_lp < 0.0f && lp >= 0.9f * w_set) { t_lp = t; }
+        if (t > 0.05f && fabsf(angle_pll_vel_rad(&p) - w_set) > noise_max) { noise_max = fabsf(angle_pll_vel_rad(&p) - w_set); }
+    }
+    printf("     PLL 200 Hz: 90 %% after %.2f ms, low-pass 10 Hz: after %.1f ms\n", (double)(t_pll * 1e3f), (double)(t_lp * 1e3f));
+    check_near("pll speed after 200 ms [rad/s]", angle_pll_vel_rad(&p), w_set, 0.3f);
+    check_near("pll ripple from quantization < 1 rad/s", noise_max, 0.0f, 1.0f);
+    check_near("pll faster than low-pass (90 % < 5 ms)", t_pll < 5e-3f ? 0.0f : t_pll, 0.0f, 0.0f);
+    check_near("pll pos follows shaft [counts]", (float)angle_diff((uint16_t)p.pos, (uint16_t)((long)floor(shaft) & (long)ANGLE_MASK)), 0.0f, 2.0f);
+}
+
 int main(void)
 {
     test_diff();
@@ -130,6 +164,7 @@ int main(void)
     test_elec();
     test_to_rad();
     test_velocity();
+    test_pll();
 
     printf("\n%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

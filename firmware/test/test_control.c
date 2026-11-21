@@ -184,6 +184,18 @@ static void test_loop_saturation_d_priority(void)
     check_near("saturation: iq limited by voltage", cl.i.q, sqrtf(v_max * v_max - 2.0f * 2.0f) / R_OHM, 0.05f);
 }
 
+static void test_mit(void)
+{
+    mit_cmd_t c = { .kp = 0.1f, .kd = 0.002f, .pos_ref = 1.0f, .vel_ref = 0.0f, .tau_ff = 0.0f, .tau_max = 0.083f };
+    check_near("mit behind target pushes forward", mit_torque(&c, 0.5f, 0.0f), 0.05f, 1e-6f);
+    check_near("mit past target pushes back", mit_torque(&c, 1.5f, 0.0f), -0.05f, 1e-6f);
+    check_near("mit damper brakes motion", mit_torque(&c, 1.0f, 10.0f), -0.02f, 1e-6f);
+    check_near("mit limit positive", mit_torque(&c, -2.0f, 0.0f), 0.083f, 1e-6f);
+    check_near("mit limit negative", mit_torque(&c, 4.0f, 0.0f), -0.083f, 1e-6f);
+    c.tau_ff = 0.08f;
+    check_near("mit limit applies after tau_ff", mit_torque(&c, 0.5f, 0.0f), 0.083f, 1e-6f);
+}
+
 int main(void)
 {
     test_p_only_steady_error();
@@ -193,6 +205,7 @@ int main(void)
     test_reset();
     test_loop_locked_rotor();
     test_loop_saturation_d_priority();
+    test_mit();
 
     printf("\n%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

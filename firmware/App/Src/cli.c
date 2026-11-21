@@ -65,7 +65,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
-    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | dq" },
+    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]|save]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
@@ -784,8 +784,10 @@ static void cmd_motor(int argc, char **argv)
         printf("id %ld mA, iq %ld mA, vd %ld mV, vq %ld mV, w ", (long)lroundf(m.id * 1000.0f),
                (long)lroundf(m.iq * 1000.0f), (long)lroundf(m.vd * 1000.0f), (long)lroundf(m.vq * 1000.0f));
         print_tenths(m.w_mech);
-        printf(" rad/s (%ld rpm), w_el %ld rad/s\n", (long)lroundf(m.w_mech * 60.0f / 6.2831853f),
+        printf(" rad/s (%ld rpm), w_el %ld rad/s, pos ", (long)lroundf(m.w_mech * 60.0f / 6.2831853f),
                (long)lroundf(m.w_mech * (float)MOTOR_POLE_PAIRS));
+        print_tenths(m.pos_mech * 57.29578f);
+        printf(" deg\n");
         return;
     }
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "decay") == 0)
@@ -793,12 +795,50 @@ static void cmd_motor(int argc, char **argv)
         motor_decay(argc, argv);
         return;
     }
+    if (argc == 4 && strcmp(argv[1], "mit") == 0)
+    {
+        char *end_p;
+        char *end_d;
+        long kp = strtol(argv[2], &end_p, 10);
+        long kd = strtol(argv[3], &end_d, 10);
+        if (*end_p != '\0' || *end_d != '\0' || end_p == argv[2] || end_d == argv[3] || kp < 0 || kd < 0)
+        {
+            printf("usage: motor mit <kp mNm/rad >= 0> <kd uNm*s/rad >= 0>\n");
+            return;
+        }
+        if (!motor_mit_start((float)kp * 1e-3f, (float)kd * 1e-6f))
+        {
+            printf("ERR run 'motor on' and 'calib start' (or load) first\n");
+            return;
+        }
+        printf("OK holding this position (kp max %ld mNm/rad, kd max %ld uNm*s/rad, torque max %ld mNm), 'motor pos <deg>'\n",
+               (long)lroundf(MIT_KP_MAX * 1e3f), (long)lroundf(MIT_KD_MAX * 1e6f),
+               (long)lroundf(CUR_REF_MAX * MOTOR_KT * 1e3f));
+        return;
+    }
+    if (argc == 3 && strcmp(argv[1], "pos") == 0)
+    {
+        char *end;
+        long deg = strtol(argv[2], &end, 10);
+        if (*end != '\0' || end == argv[2])
+        {
+            printf("usage: motor pos <deg from the start position>\n");
+            return;
+        }
+        if (!motor_mit_move((float)deg / 57.29578f))
+        {
+            printf("ERR run 'motor mit' first\n");
+            return;
+        }
+        printf("OK target %ld deg (max +-%ld)\n", deg, (long)lroundf(MIT_POS_MAX_RAD * 57.29578f));
+        return;
+    }
     if (argc == 4 && strcmp(argv[1], "step") == 0)
     {
         motor_step(argc, argv);
         return;
     }
-    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | step <mA> <mA> | idq <mA> <mA> | dq\n");
+    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | step <mA> <mA> | idq <mA> <mA> | mit <mNm/rad> <uNm*s/rad> | pos <deg> | dq\n");
 }
 
 static void motor_decay(int argc, char **argv)

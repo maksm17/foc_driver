@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "adc.h"
+#include "board.h"
 #include "adc_sense.h"
 #include "angle.h"
 #include "config.h"
@@ -31,6 +32,7 @@ typedef enum {
     MODE_VQ,      // encoder angle, fixed q voltage, no PI: checks the calibrated offset
     MODE_DECAY,   // inductance test: vd at 0 deg, then 0 V, record phase A
     MODE_STEP,    // current loop test: PI at 0 deg, id_ref low then high, record id and vd
+    MODE_MIT,     // position: spring + damper -> iq_ref -> current loop
 } motor_mode_t;
 
 static cur_loop_t loop;
@@ -59,7 +61,20 @@ static volatile uint16_t last_mech; // last good encoder angle, for the main loo
 static uint32_t overcur_in_row; // ISR only
 static angle_track_t track;      // ISR only
 static bool track_ok;            // ISR only: false = next good angle restarts tracking
-static vel_filt_t vel;
+static angle_pll_t pll;          // ISR only
+
+// MIT command: main loop fills mit_new, then sets mit_pending; the ISR copies it whole (never half old, half new)
+typedef struct {
+    float kp;
+    float kd;
+    float pos_rel; // [rad] target relative to where the shaft was at start
+    bool start;    // true = take the current position as the origin (no jump)
+} mit_new_t;
+static mit_new_t mit_new;
+static volatile bool mit_pending;
+static mit_cmd_t mit;        // ISR only
+static float mit_origin;     // ISR only [rad]
+static volatile float pos_now; // [rad] for the CLI
 
 #define COMP_BINS  (1U << CAL_CURVE_BITS)
 #define COMP_SHIFT (ENC_BITS - CAL_CURVE_BITS) // mech counts per bin = 2^COMP_SHIFT
@@ -99,11 +114,12 @@ static bool read_encoder(uint16_t *mech)
     if (track_ok)
     {
         angle_track_update(&track, *mech);
-        vel_update(&vel, track.delta);
+        angle_pll_update(&pll, *mech);
     }
     else
     {
         angle_track_init(&track, *mech);
+        angle_pll_init(&pll, PLL_BW_HZ, CTRL_TS_S, *mech);
         track_ok = true;
     }
     return true;
@@ -129,7 +145,7 @@ static void motor_isr(void)
     {
         overcur_in_row = 0U;
         track_ok = false; // encoder not read while stopped: the first delta after a restart would be garbage
-        vel_reset(&vel);
+        pll.vel = 0.0f;
         cur_loop_reset(&loop);
         zero_voltage();
         return;
@@ -248,14 +264,37 @@ static void motor_isr(void)
         return;
     }
 
+    float dir_f = (el_dir < 0) ? -1.0f : 1.0f; // + = the way + iq turns the shaft
+    float pos = dir_f * angle_track_rad(&track);
+    pos_now = pos;
+    float idr = id_ref;
+    float iqr = iq_ref;
+    if (mode == MODE_MIT)
+    {
+        if (mit_pending)
+        {
+            if (mit_new.start)
+            {
+                mit_origin = pos;
+            }
+            mit.kp = mit_new.kp;
+            mit.kd = mit_new.kd;
+            mit.pos_ref = mit_origin + mit_new.pos_rel;
+            mit_pending = false;
+        }
+        float tau = mit_torque(&mit, pos, dir_f * angle_pll_vel_rad(&pll));
+        idr = 0.0f;
+        iqr = tau / MOTOR_KT; // |tau| <= tau_max = CUR_REF_MAX * Kt
+    }
+
     cur_in_t in;
     cordic_sincos(el, &in.sin_th, &in.cos_th);
     in.ia = i[0];
     in.ib = i[1];
     in.ic = i[2];
     in.vbus = adc_to_vbus(adc_raw_vbus());
-    in.id_ref = id_ref;
-    in.iq_ref = iq_ref;
+    in.id_ref = idr;
+    in.iq_ref = iqr;
 
     foc_duty_t d = cur_loop_update(&loop, &in);
     pwm_set_duty(d.a, d.b, d.c);
@@ -271,8 +310,10 @@ mod_status_t motor_init(void)
 {
     cur_loop_init(&loop, CUR_KP, CUR_KI, CTRL_TS_S, CUR_MAX_MOD);
     cur_loop_set_vlimit(&loop, CUR_V_LIMIT);
-    vel_init(&vel, VEL_FC_HZ, CTRL_TS_S);
     track_ok = false;
+    mit.vel_ref = 0.0f;
+    mit.tau_ff = 0.0f;
+    mit.tau_max = CUR_REF_MAX * MOTOR_KT;
     mode = MODE_CURRENT;
     id_ref = 0.0f;
     iq_ref = 0.0f;
@@ -425,6 +466,50 @@ void motor_step_result(float id[STEP_LEN], float vd[STEP_LEN])
     }
 }
 
+static float clamp_abs(float x, float max)
+{
+    return (x > max) ? max : ((x < -max) ? -max : x);
+}
+
+static void mit_send(float kp, float kd, float pos_rel, bool start)
+{
+    uint32_t t0 = board_millis();
+    while (mit_pending && pwm_outputs_enabled() && board_millis() - t0 < 2U)
+    {
+        // ISR takes the last command within 50 us; do not overwrite it half-way
+    }
+    mit_new.kp = clamp_abs(kp, MIT_KP_MAX);
+    mit_new.kd = clamp_abs(kd, MIT_KD_MAX);
+    mit_new.pos_rel = clamp_abs(pos_rel, MIT_POS_MAX_RAD);
+    mit_new.start = start;
+    mit_pending = true;
+}
+
+bool motor_mit_start(float kp, float kd)
+{
+    if (!pwm_outputs_enabled() || !angle_ok)
+    {
+        return false;
+    }
+    if (kp < 0.0f || kd < 0.0f) // negative spring or damper = pushes away = unstable
+    {
+        return false;
+    }
+    mit_send(kp, kd, 0.0f, true);
+    mode = MODE_MIT; // after the command: the ISR never runs MIT with an old origin
+    return true;
+}
+
+bool motor_mit_move(float pos_rel)
+{
+    if (mode != MODE_MIT || !pwm_outputs_enabled())
+    {
+        return false;
+    }
+    mit_send(mit_new.kp, mit_new.kd, pos_rel, false);
+    return true;
+}
+
 bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
 {
     if (pole_pairs != MOTOR_POLE_PAIRS || (dir != 1 && dir != -1))
@@ -443,7 +528,8 @@ bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir)
 motor_dq_t motor_dq(void)
 {
     float dir = (angle_ok && el_dir < 0) ? -1.0f : 1.0f;
-    motor_dq_t r = { .id = dq_filt.id, .iq = dq_filt.iq, .vd = dq_filt.vd, .vq = dq_filt.vq, .w_mech = dir * vel.value };
+    motor_dq_t r = { .id = dq_filt.id, .iq = dq_filt.iq, .vd = dq_filt.vd, .vq = dq_filt.vq, .w_mech = dir * angle_pll_vel_rad(&pll),
+                     .pos_mech = pos_now };
     return r;
 }
 

@@ -38,4 +38,16 @@ void cur_loop_reset(cur_loop_t *cl);
 void cur_loop_set_vlimit(cur_loop_t *cl, float v_limit); // default: no extra cap
 foc_duty_t cur_loop_update(cur_loop_t *cl, const cur_in_t *in);
 
+// MIT law (spring + damper + feed-forward), result goes to the current loop as iq = tau / Kt
+typedef struct {
+    float kp;      // [Nm/rad]
+    float kd;      // [Nm*s/rad]
+    float pos_ref; // [rad] shaft, with turns
+    float vel_ref; // [rad/s]
+    float tau_ff;  // [Nm]
+    float tau_max; // [Nm] |result| limit
+} mit_cmd_t;
+
+float mit_torque(const mit_cmd_t *cmd, float pos, float vel); // [Nm]
+
 #endif // CONTROL_H

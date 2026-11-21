@@ -73,7 +73,12 @@
 #define CUR_FILT_SHIFT 6U // display filter of id/iq/vd/vq: 1/64 per ISR = ~3 ms
 #define CUR_MAX_MOD 0.95f // keep low-side FETs on long enough for the current sample
 #define CUR_REF_MAX 1.0f  // [A] |id_ref|, |iq_ref| limit for first tests
-#define VEL_FC_HZ   10.0f // speed filter for display: 1 count per 50 us = 7.7 rad/s steps, needs a slow filter
+#define PLL_BW_HZ   200.0f // speed PLL: lag ~4/(2 pi bw) = 3 ms to 90 %, quantization ripple ~0.03 rad/s (PC test)
+
+// MIT position mode (motor shaft, no gearbox); torque limit = CUR_REF_MAX * MOTOR_KT
+#define MIT_KP_MAX      1.0f   // [Nm/rad]
+#define MIT_KD_MAX      0.02f  // [Nm*s/rad] 0.02 * 17 rad/s = 0.34 Nm: far above the limit already
+#define MIT_POS_MAX_RAD 12.57f // [rad] = 2 turns each way from the start position
 
 // Software overcurrent trip (DRV VDS OCP catches fast shorts, this catches a runaway loop)
 #define CUR_TRIP_A       5.0f // [A] any phase; above noise spikes (~1.7 A), far below ADC limit (~41 A)
