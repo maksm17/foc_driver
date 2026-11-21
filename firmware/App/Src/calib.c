@@ -1,6 +1,7 @@
 #include "calib.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "angle.h"
 #include "board.h"
@@ -175,12 +176,72 @@ static bool running(void)
     return state == CALIB_ALIGN || state == CALIB_FORWARD || state == CALIB_BACKWARD;
 }
 
+static bool build_comp(int16_t table[CURVE_BINS]);
+
+static params_calib_t stored; // static: 140 B off the stack
+static bool from_flash;
+static params_status_t flash_status;
+
+static void restore(void)
+{
+    flash_status = params_load(&stored);
+    if (flash_status != PARAMS_OK)
+    {
+        return;
+    }
+    if (stored.pole_pairs != MOTOR_POLE_PAIRS || !motor_set_angle(stored.pole_pairs, stored.el_offset, stored.dir))
+    {
+        flash_status = PARAMS_BAD_VERSION; // saved for another motor config
+        return;
+    }
+    if (stored.comp_valid == 1U)
+    {
+        (void)motor_set_comp(stored.comp);
+    }
+    result.pole_pairs = stored.pole_pairs;
+    result.dir = stored.dir;
+    result.el_offset = stored.el_offset;
+    result.valid = true;
+    from_flash = true;
+}
+
 mod_status_t calib_init(void)
 {
     state = CALIB_IDLE;
     err = CALIB_ERR_NONE;
     result.valid = false;
+    from_flash = false;
+    restore(); // after motor_init: gives the angle to the motor
     return MOD_OK;
+}
+
+calib_save_t calib_save(params_status_t *flash)
+{
+    if (state != CALIB_DONE || !result.valid || from_flash)
+    {
+        return CALIB_SAVE_NO_RESULT;
+    }
+    if (pwm_outputs_enabled())
+    {
+        return CALIB_SAVE_MOTOR_ON;
+    }
+    memset(&stored, 0, sizeof(stored));
+    stored.pole_pairs = (uint16_t)result.pole_pairs;
+    stored.el_offset = result.el_offset;
+    stored.dir = result.dir;
+    stored.comp_valid = build_comp(stored.comp) ? 1U : 0U;
+    *flash = params_save(&stored);
+    return (*flash == PARAMS_OK) ? CALIB_SAVE_OK : CALIB_SAVE_FLASH;
+}
+
+bool calib_from_flash(void)
+{
+    return from_flash;
+}
+
+params_status_t calib_flash_status(void)
+{
+    return flash_status;
 }
 
 bool calib_start(float vd_set)
@@ -190,6 +251,7 @@ bool calib_start(float vd_set)
         return false;
     }
     result.valid = false; // old result dies the moment a new run starts
+    from_flash = false;
     err = CALIB_ERR_NONE;
     failed_in = CALIB_IDLE;
     vd = vd_set;
@@ -250,20 +312,28 @@ static void center_offset(void)
 }
 
 // all bins or nothing: a table with holes would correct part of the turn with garbage
-static void load_comp(void)
+static bool build_comp(int16_t table[CURVE_BINS])
 {
-    static int16_t table[CURVE_BINS];
     for (uint32_t b = 0U; b < CURVE_BINS; b++)
     {
         int32_t e;
         int32_t lag;
         if (!calib_curve(b, &e, &lag))
         {
-            return;
+            return false;
         }
         table[b] = (int16_t)e;
     }
-    (void)motor_set_comp(table);
+    return true;
+}
+
+static void load_comp(void)
+{
+    static int16_t table[CURVE_BINS];
+    if (build_comp(table))
+    {
+        (void)motor_set_comp(table);
+    }
 }
 
 void calib_poll(void)

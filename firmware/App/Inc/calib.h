@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "motor.h"
+#include "params.h"
 #include "status.h"
 
 typedef enum {
@@ -63,5 +64,17 @@ bool calib_decay_tau(const float i[LM_LEN], float ts, float *tau, float *i_start
 bool calib_curve_ok(void);
 // [counts el] err = encoder error relative to the calibrated offset, lag = friction lag; false = no data in bin
 bool calib_curve(uint32_t bin, int32_t *err_el, int32_t *lag_el);
+
+typedef enum {
+    CALIB_SAVE_OK,
+    CALIB_SAVE_NO_RESULT, // no finished 'calib start' in this power-up
+    CALIB_SAVE_MOTOR_ON,  // Flash erase stalls the CPU and the ISR: MOE must be 0
+    CALIB_SAVE_FLASH,     // see params_status_t
+} calib_save_t;
+
+// offset, dir and curve to Flash; *flash = detail for CALIB_SAVE_FLASH
+calib_save_t calib_save(params_status_t *flash);
+bool calib_from_flash(void);            // result was loaded at start-up, not measured now
+params_status_t calib_flash_status(void); // what the start-up load found
 
 #endif // CALIB_H

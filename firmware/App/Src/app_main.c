@@ -13,6 +13,7 @@
 #include "watchdog.h"
 #include "motor.h"
 #include "calib.h"
+#include "params.h"
 #include <stdio.h>
 
 // Start-up order and the main loop. main.c calls only app_init() and app_loop().
@@ -76,7 +77,10 @@ void app_init(void)
     status = motor_init(); // after adc, pwm, encoder, cordic: hooks into the ADC ISR
     module_status_handler("motor", status);
 
-    status = calib_init();
+    status = params_init(); // FAIL = code reaches the params page, saving refused
+    module_status_handler("params", status);
+
+    status = calib_init(); // after motor and params: loads the saved calibration into the motor
     module_status_handler("calib", status);
 
     status = watchdog_init(); // after all init steps; from now app_loop must keep running

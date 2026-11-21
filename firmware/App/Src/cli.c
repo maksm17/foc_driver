@@ -67,7 +67,7 @@ static const cli_cmd_t commands[] = {
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
     { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | step <mA lo> <mA hi> | idq <mA d> <mA q> | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
-    { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
+    { "calib",  cmd_calib,  "calib [start [mV]|stop|curve|comp [on|off]|save]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
 };
 
@@ -918,7 +918,12 @@ static void calib_print_status(void)
         printf("pole pairs %lu, dir %+d, offset %u counts el = ", (unsigned long)r.pole_pairs, (int)r.dir,
                (unsigned)r.el_offset);
         print_tenths((float)r.el_offset * (360.0f / (float)ANGLE_COUNTS));
-        printf(" deg el (RAM only, lost on reset)\n");
+        printf(" deg el, %s, compensation %s\n", calib_from_flash() ? "from Flash" : "RAM only, 'calib save' to keep",
+               motor_comp_active() ? "on" : "off");
+    }
+    else
+    {
+        printf("Flash: %s\n", params_status_str(calib_flash_status()));
     }
 }
 
@@ -1027,7 +1032,27 @@ static void cmd_calib(int argc, char **argv)
         printf("encoder compensation %s\n", motor_comp_active() ? "on" : "off");
         return;
     }
-    printf("usage: calib [start [mV]|stop|curve|comp [on|off]]\n");
+    if (argc == 2 && strcmp(argv[1], "save") == 0)
+    {
+        params_status_t ps = PARAMS_OK;
+        switch (calib_save(&ps))
+        {
+        case CALIB_SAVE_OK:
+            printf("OK saved to Flash (offset, dir, curve %s)\n", motor_comp_active() ? "on" : "off");
+            break;
+        case CALIB_SAVE_NO_RESULT:
+            printf("ERR no new calibration, run 'calib start' first\n");
+            break;
+        case CALIB_SAVE_MOTOR_ON:
+            printf("ERR Flash erase stops the CPU for ~20 ms, run 'motor off' first\n");
+            break;
+        default:
+            printf("ERR %s\n", params_status_str(ps));
+            break;
+        }
+        return;
+    }
+    printf("usage: calib [start [mV]|stop|curve|comp [on|off]|save]\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

@@ -110,6 +110,10 @@
 #define STEP_MIN_A        0.1f // [A] smallest measured step that gives a usable t63
 #define STEP_TIMEOUT_MS   600U // test ~410 ms
 
+// Calibration in Flash: last 2 KB page; linker script FLASH LENGTH = 126K keeps code out of it
+#define PARAMS_FLASH_PAGE 63U
+#define PARAMS_FLASH_ADDR (0x08000000UL + PARAMS_FLASH_PAGE * 2048UL) // 0x0801F800
+
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms
 #define DRV_CS_EDGE_CYCLES 10U // t_SU_nSCS / t_H_nSCS >= 50 ns = 9 cycles at 170 MHz
 #define DRV_CS_GAP_CYCLES  70U // t_HI_nSCS >= 400 ns = 68 cycles at 170 MHz
