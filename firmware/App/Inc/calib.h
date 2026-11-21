@@ -25,6 +25,7 @@ typedef enum {
     CALIB_ERR_POLES,     // pole pairs not close to an integer or out of range
     CALIB_ERR_MISMATCH,  // forward and backward results disagree
     CALIB_ERR_ABORTED,   // calib_abort()
+    CALIB_ERR_CONFIG,    // measured pole pairs != MOTOR_POLE_PAIRS, result not given to the motor
 } calib_err_t;
 
 typedef struct {
@@ -33,6 +34,15 @@ typedef struct {
     uint16_t el_offset;  // [counts] electrical
     bool valid;
 } calib_result_t;
+
+// raw numbers of the last sweep, to see why a run failed
+typedef struct {
+    calib_state_t failed_in; // CALIB_IDLE if nothing failed yet
+    uint32_t field_moved;    // [counts el] field motion while measuring
+    int32_t moved;           // [counts mech] rotor motion while measuring, signed
+    uint16_t fwd_offset;     // [counts el] per sweep, before averaging
+    uint16_t bwd_offset;
+} calib_debug_t;
 
 mod_status_t calib_init(void);
 bool calib_start(float vd);  // false if already running; vd clamped by motor_set_voltage
@@ -43,5 +53,15 @@ calib_state_t calib_state(void);
 calib_err_t calib_error(void);
 motor_start_t calib_start_reason(void); // why motor_start refused, for CALIB_ERR_START
 calib_result_t calib_result(void);  // valid only after CALIB_DONE
+calib_debug_t calib_debug(void);
+
+// tau of a current decay recorded by motor_decay_*: three equal windows of the decay, so the unknown end level
+// (dead time pulls it below 0) cancels. false = start current < LM_MIN_A or the shape is not a decay
+bool calib_decay_tau(const float i[LM_LEN], float ts, float *tau, float *i_start);
+
+// encoder error vs. shaft position, 2^CAL_CURVE_BITS bins per mech turn, valid after CALIB_DONE
+bool calib_curve_ok(void);
+// [counts el] err = encoder error relative to the calibrated offset, lag = friction lag; false = no data in bin
+bool calib_curve(uint32_t bin, int32_t *err_el, int32_t *lag_el);
 
 #endif // CALIB_H

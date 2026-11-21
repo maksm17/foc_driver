@@ -1,5 +1,7 @@
 #include "calib.h"
 
+#include <math.h>
+
 #include "angle.h"
 #include "board.h"
 #include "config.h"
@@ -23,6 +25,18 @@ static int32_t moved;        // [counts mech] rotor motion while measuring, sign
 static uint32_t field_moved; // [counts el] field motion while measuring
 static calib_result_t fwd;   // sweep results, compared at the end
 static calib_result_t bwd;
+static calib_state_t failed_in;
+
+// encoder error curve: [0] forward sweep, [1] backward; values relative to curve_ref, so they never wrap
+#define CURVE_BINS (1U << CAL_CURVE_BITS)
+static int32_t curve_sum[2][CURVE_BINS];
+static uint16_t curve_n[2][CURVE_BINS];
+static uint16_t curve_ref[2];      // [counts el] encoder el - field at the start of measuring
+static int8_t curve_dir[2];        // dir guessed from the lead-in turn, checked at the end
+static bool curve_ok;
+static uint16_t sweep_start_raw;   // [counts mech] where the sweep began
+static uint16_t theta_applied;     // [counts el] field angle the rotor is following now
+static uint32_t curve_last_ms;
 
 #define SWEEP_MS   ((uint32_t)CAL_TURNS * CAL_TURN_MS)
 #define OFFSET_TOL ((int32_t)(CAL_OFFSET_TOL_DEG * ANGLE_COUNTS / 360U)) // [counts el]
@@ -36,8 +50,36 @@ static void enter(calib_state_t s)
 static void fail(calib_err_t e)
 {
     motor_stop(); // MOE = 0 first, then report
+    failed_in = state;
     err = e;
     state = CALIB_ERROR;
+}
+
+static uint16_t field_error(uint16_t raw, int8_t dir)
+{
+    return (uint16_t)((angle_elec(raw, MOTOR_POLE_PAIRS, 0U, dir) - theta_applied) & ANGLE_MASK);
+}
+
+static void curve_begin(uint32_t k, int8_t field_dir)
+{
+    int32_t lead = track.turns * (int32_t)ANGLE_COUNTS + ((int32_t)track.raw - (int32_t)sweep_start_raw);
+    curve_dir[k] = ((lead > 0) == (field_dir > 0)) ? 1 : -1;
+    curve_ref[k] = field_error(track.raw, curve_dir[k]);
+}
+
+static void curve_add(uint32_t k, uint32_t elapsed)
+{
+    if (elapsed == curve_last_ms) // one sample per ms: same weight for every bin, sums cannot overflow
+    {
+        return;
+    }
+    curve_last_ms = elapsed;
+    uint32_t bin = (uint32_t)track.raw >> (ENC_BITS - CAL_CURVE_BITS);
+    if (curve_n[k][bin] < UINT16_MAX)
+    {
+        curve_sum[k][bin] += angle_diff(field_error(track.raw, curve_dir[k]), curve_ref[k]);
+        curve_n[k][bin]++;
+    }
 }
 
 /* One sweep: field angle from time (field_dir +1 up, -1 down), then hold at 0. Pole pairs are measured
@@ -48,16 +90,23 @@ static bool sweep(uint32_t elapsed, int8_t field_dir)
 
     if (elapsed < SWEEP_MS)
     {
+        uint32_t k = (field_dir > 0) ? 0U : 1U;
         if (!counting && field >= ANGLE_COUNTS)
         {
             counting = true;
+            curve_begin(k, field_dir); // before the re-init: needs the lead-in motion
             mech_start = track.raw;
             angle_track_init(&track, mech_start);
             field_start = field;
         }
+        else if (counting)
+        {
+            curve_add(k, elapsed);
+        }
         field = elapsed * ANGLE_COUNTS / CAL_TURN_MS;
         uint32_t theta = (field_dir > 0) ? field : 0U - field; // unsigned wrap, masked below
-        motor_set_voltage(vd, (uint16_t)(theta & ANGLE_MASK));
+        theta_applied = (uint16_t)(theta & ANGLE_MASK);
+        motor_set_voltage(vd, theta_applied);
         return false;
     }
     if (!measured)
@@ -115,7 +164,9 @@ static void sweep_begin(calib_state_t s)
     field = 0U;
     counting = false;
     measured = false;
-    angle_track_init(&track, motor_mech_angle());
+    sweep_start_raw = motor_mech_angle();
+    theta_applied = 0U;
+    angle_track_init(&track, sweep_start_raw);
     enter(s);
 }
 
@@ -140,7 +191,17 @@ bool calib_start(float vd_set)
     }
     result.valid = false; // old result dies the moment a new run starts
     err = CALIB_ERR_NONE;
+    failed_in = CALIB_IDLE;
     vd = vd_set;
+    curve_ok = false;
+    for (uint32_t k = 0U; k < 2U; k++)
+    {
+        for (uint32_t b = 0U; b < CURVE_BINS; b++)
+        {
+            curve_sum[k][b] = 0;
+            curve_n[k][b] = 0U;
+        }
+    }
 
     start_reason = motor_start();
     if (start_reason != MOTOR_START_OK)
@@ -159,6 +220,32 @@ void calib_abort(void)
     if (running())
     {
         fail(CALIB_ERR_ABORTED);
+    }
+}
+
+// The end point holds only the encoder error of that one spot (up to +-55 deg el with an off-center magnet).
+// Shift the offset by the mean error over the whole turn, so the angle error is centered on 0 everywhere.
+static void center_offset(void)
+{
+    if (!curve_ok)
+    {
+        return; // no curve: keep the single-point offset
+    }
+    int32_t sum = 0;
+    int32_t n = 0;
+    for (uint32_t b = 0U; b < CURVE_BINS; b++)
+    {
+        int32_t e;
+        int32_t lag;
+        if (calib_curve(b, &e, &lag))
+        {
+            sum += e;
+            n++;
+        }
+    }
+    if (n > 0)
+    {
+        result.el_offset = (uint16_t)(((int32_t)result.el_offset + sum / n) & (int32_t)ANGLE_MASK); // curve now reads around 0
     }
 }
 
@@ -210,6 +297,14 @@ void calib_poll(void)
                 fail(err);
                 return;
             }
+            curve_ok = (curve_dir[0] == result.dir) && (curve_dir[1] == result.dir); // the guess used for the curve was right
+            center_offset();
+            if (!motor_set_angle(result.pole_pairs, result.el_offset, result.dir))
+            {
+                result.valid = false;
+                fail(CALIB_ERR_CONFIG);
+                return;
+            }
             motor_stop();
             state = CALIB_DONE;
         }
@@ -238,4 +333,82 @@ motor_start_t calib_start_reason(void)
 calib_result_t calib_result(void)
 {
     return result;
+}
+
+bool calib_decay_tau(const float i[LM_LEN], float ts, float *tau, float *i_start)
+{
+    float i0 = 0.0f;
+    for (uint32_t k = 0U; k < LM_PRE_SAMPLES; k++)
+    {
+        i0 += i[k];
+    }
+    i0 /= (float)LM_PRE_SAMPLES;
+    *i_start = i0;
+    if (i0 < LM_MIN_A)
+    {
+        return false;
+    }
+
+    uint32_t k0 = LM_PRE_SAMPLES;
+    while (k0 < LM_LEN && i[k0] > LM_FIT_HI * i0) // clearly on the way down
+    {
+        k0++;
+    }
+    uint32_t ke = k0;
+    while (ke < LM_LEN && i[ke] > LM_FIT_LO * i0) // stop before 0: there dead time stops acting like a constant
+    {
+        ke++;
+    }
+    uint32_t w = (ke - k0) / 3U;
+    if (ke >= LM_LEN || w < LM_FIT_MIN_W)
+    {
+        return false;
+    }
+
+    float s[3] = { 0.0f, 0.0f, 0.0f }; // three windows of w samples: sums average the noise away
+    for (uint32_t j = 0U; j < 3U; j++)
+    {
+        for (uint32_t k = k0 + j * w; k < k0 + (j + 1U) * w; k++)
+        {
+            s[j] += i[k];
+        }
+    }
+    float num = s[0] - s[1];
+    float den = s[1] - s[2];
+    if (den <= 0.0f || num <= den) // not falling, or not slowing down
+    {
+        return false;
+    }
+    *tau = (float)w * ts / logf(num / den); // (S1 - S2) / (S2 - S3) = e^(w ts / tau) for any end level
+    return true;
+}
+
+bool calib_curve_ok(void)
+{
+    return curve_ok;
+}
+
+// forward and backward lag the field in opposite ways: their mean = encoder error, half the difference = lag
+bool calib_curve(uint32_t bin, int32_t *err_el, int32_t *lag_el)
+{
+    if (!curve_ok || bin >= CURVE_BINS || curve_n[0][bin] == 0U || curve_n[1][bin] == 0U)
+    {
+        return false;
+    }
+    int32_t e[2];
+    for (uint32_t k = 0U; k < 2U; k++)
+    {
+        int32_t mean = curve_sum[k][bin] / (int32_t)curve_n[k][bin];
+        e[k] = angle_diff((uint16_t)(((int32_t)curve_ref[k] + mean) & (int32_t)ANGLE_MASK), result.el_offset);
+    }
+    *err_el = (e[0] + e[1]) / 2;
+    *lag_el = (e[0] - e[1]) / 2;
+    return true;
+}
+
+calib_debug_t calib_debug(void)
+{
+    calib_debug_t d = { .failed_in = failed_in, .field_moved = field_moved, .moved = moved,
+                        .fwd_offset = fwd.el_offset, .bwd_offset = bwd.el_offset };
+    return d;
 }

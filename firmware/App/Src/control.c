@@ -40,6 +40,7 @@ void cur_loop_init(cur_loop_t *cl, float kp, float ki, float ts, float max_mod)
     pi_init(&cl->pi_d, kp, ki, ts);
     pi_init(&cl->pi_q, kp, ki, ts);
     cl->max_mod = max_mod;
+    cl->v_limit = 1e9f; // no extra cap until cur_loop_set_vlimit
     cur_loop_reset(cl);
 }
 
@@ -53,12 +54,21 @@ void cur_loop_reset(cur_loop_t *cl) // before every bridge start: an old integra
     cl->v.q = 0.0f;
 }
 
+void cur_loop_set_vlimit(cur_loop_t *cl, float v_limit)
+{
+    cl->v_limit = v_limit;
+}
+
 foc_duty_t cur_loop_update(cur_loop_t *cl, const cur_in_t *in)
 {
     foc_ab_t i_ab = foc_clarke(in->ia, in->ib, in->ic);
     cl->i = foc_park(i_ab, in->sin_th, in->cos_th);
 
     float v_max = cl->max_mod * in->vbus * INV_SQRT3; // most the bridge can make (SVPWM)
+    if (v_max > cl->v_limit)
+    {
+        v_max = cl->v_limit;
+    }
     cl->v.d = pi_update(&cl->pi_d, in->id_ref - cl->i.d, v_max);
 
     float vq_room = v_max * v_max - cl->v.d * cl->v.d; // d goes first, q gets the rest of the circle

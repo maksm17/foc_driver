@@ -14,6 +14,7 @@
 #include "board.h"
 #include "config.h"
 #include "uart.h"
+#include "watchdog.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -48,6 +49,7 @@ static void cmd_cur(int argc, char **argv);
 static void cmd_motor(int argc, char **argv);
 static void cmd_calib(int argc, char **argv);
 static void cmd_pwm(int argc, char **argv);
+static void motor_decay(int argc, char **argv);
 
 // To add a command: write cmd_xxx() and add one row here.
 static const cli_cmd_t commands[] = {
@@ -62,9 +64,9 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
-    { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el> | motor spin <mV> <deg el/s>: open loop" },
+    { "motor",  cmd_motor,  "motor on|off | vd <mV> <deg el> | spin | vq | decay <mV> [dump] | idq <mA d> <mA q> | dq" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
-    { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
+    { "calib",  cmd_calib,  "calib [start [mV]|stop|curve]: pole pairs, dir, offset, encoder error (rotor turns freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
 };
 
@@ -726,7 +728,121 @@ static void cmd_motor(int argc, char **argv)
                (long)lroundf(CAL_VD_MAX * 1000.0f));
         return;
     }
-    printf("usage: motor on|off | motor vd <mV> <deg el> | motor spin <mV> <deg el/s>\n");
+    if (argc == 3 && strcmp(argv[1], "vq") == 0)
+    {
+        char *end;
+        long mv = strtol(argv[2], &end, 10);
+        if (*end != '\0' || end == argv[2])
+        {
+            printf("usage: motor vq <mV>, negative = other way\n");
+            return;
+        }
+        if (!pwm_outputs_enabled())
+        {
+            printf("ERR run 'motor on' first\n");
+            return;
+        }
+        if (!motor_angle_ok())
+        {
+            printf("ERR no angle calibration, run 'calib start' first\n");
+            return;
+        }
+        motor_set_vq((float)mv / 1000.0f);
+        printf("OK vq (max +-%ld mV), 'motor off' to stop\n", (long)lroundf(CAL_VD_MAX * 1000.0f));
+        return;
+    }
+    if (argc == 4 && strcmp(argv[1], "idq") == 0)
+    {
+        char *end_d;
+        char *end_q;
+        long ma_d = strtol(argv[2], &end_d, 10);
+        long ma_q = strtol(argv[3], &end_q, 10);
+        if (*end_d != '\0' || *end_q != '\0' || end_d == argv[2] || end_q == argv[3])
+        {
+            printf("usage: motor idq <mA d> <mA q>\n");
+            return;
+        }
+        if (!pwm_outputs_enabled())
+        {
+            printf("ERR run 'motor on' first\n");
+            return;
+        }
+        if (!motor_angle_ok())
+        {
+            printf("ERR no angle calibration, run 'calib start' first\n");
+            return;
+        }
+        motor_set_current_ref((float)ma_d / 1000.0f, (float)ma_q / 1000.0f);
+        printf("OK idq (max +-%ld mA, loop voltage max %ld mV), 'motor dq' to watch\n",
+               (long)lroundf(CUR_REF_MAX * 1000.0f), (long)lroundf(CUR_V_LIMIT * 1000.0f));
+        return;
+    }
+    if (argc == 2 && strcmp(argv[1], "dq") == 0)
+    {
+        motor_dq_t m = motor_dq();
+        printf("id %ld mA, iq %ld mA, vd %ld mV, vq %ld mV\n", (long)lroundf(m.id * 1000.0f),
+               (long)lroundf(m.iq * 1000.0f), (long)lroundf(m.vd * 1000.0f), (long)lroundf(m.vq * 1000.0f));
+        return;
+    }
+    if ((argc == 3 || argc == 4) && strcmp(argv[1], "decay") == 0)
+    {
+        motor_decay(argc, argv);
+        return;
+    }
+    printf("usage: motor on|off | vd <mV> <deg el> | spin <mV> <deg el/s> | vq <mV> | decay <mV> [dump] | idq <mA> <mA> | dq\n");
+}
+
+static void motor_decay(int argc, char **argv)
+{
+    char *end;
+    long mv = strtol(argv[2], &end, 10);
+    bool dump = (argc == 4 && strcmp(argv[3], "dump") == 0);
+    if (*end != '\0' || end == argv[2] || mv <= 0 || (argc == 4 && !dump))
+    {
+        printf("usage: motor decay <mV > 0> [dump]\n");
+        return;
+    }
+    if (!motor_decay_start((float)mv / 1000.0f))
+    {
+        printf("ERR run 'motor on' first\n");
+        return;
+    }
+    uint32_t t0 = board_millis();
+    while (motor_decay_busy() && board_millis() - t0 < LM_TIMEOUT_MS)
+    {
+        watchdog_poll(adc_sample_count()); // bounded wait, still only fed while the ISR runs
+    }
+    if (motor_decay_busy() || protection_tripped() != 0U || !pwm_outputs_enabled())
+    {
+        motor_stop();
+        printf("ERR decay test stopped (trip or timeout), see 'fault'\n");
+        return;
+    }
+
+    static float i[LM_LEN]; // static: 512 B off the stack
+    motor_decay_result(i);
+    if (dump)
+    {
+        const long us = lroundf(CTRL_TS_S * 1e6f);
+        printf("us\tmA (step at %ld us)\n", (long)LM_PRE_SAMPLES * us);
+        for (uint32_t k = 0U; k < LM_LEN; k++)
+        {
+            printf("%ld\t%ld\n", (long)k * us, (long)lroundf(i[k] * 1000.0f));
+        }
+    }
+    float tau;
+    float i0;
+    bool ok = calib_decay_tau(i, CTRL_TS_S, &tau, &i0);
+    printf("start %ld mA", (long)lroundf(i0 * 1000.0f));
+    if (!ok)
+    {
+        printf(", ERR no usable decay (need > %ld mA, try more mV)\n", (long)lroundf(LM_MIN_A * 1000.0f));
+        return;
+    }
+    printf(", tau %ld us, L = tau * R = %ld uH (R = ", (long)lroundf(tau * 1e6f),
+           (long)lroundf(tau * MOTOR_R_PHASE * 1e6f));
+    print_tenths(MOTOR_R_PHASE * 1000.0f);
+    printf(" mOhm)\n");
 }
 
 static const char *const calib_state_names[] = {
@@ -747,6 +863,7 @@ static const char *const calib_err_names[] = {
     [CALIB_ERR_POLES]    = "pole pairs not an integer (rotor slipped?)",
     [CALIB_ERR_MISMATCH] = "forward and backward disagree",
     [CALIB_ERR_ABORTED]  = "aborted",
+    [CALIB_ERR_CONFIG]   = "pole pairs differ from MOTOR_POLE_PAIRS in config.h",
 };
 
 static void calib_print_status(void)
@@ -763,14 +880,86 @@ static void calib_print_status(void)
     }
     printf("\n");
 
+    calib_debug_t d = calib_debug();
+    if (st == CALIB_ERROR && (d.failed_in == CALIB_FORWARD || d.failed_in == CALIB_BACKWARD))
+    {
+        long mech = d.moved >= 0 ? (long)d.moved : -(long)d.moved;
+        printf("in %s: field %lu counts el, rotor %ld counts mech", calib_state_names[d.failed_in],
+               (unsigned long)d.field_moved, (long)d.moved);
+        if (mech > 0)
+        {
+            printf(" = ");
+            print_tenths((float)mech * (360.0f / (float)ANGLE_COUNTS));
+            printf(" deg mech, ratio %ld/100", lroundf((float)d.field_moved * 100.0f / (float)mech));
+        }
+        printf("\n");
+        if (calib_error() == CALIB_ERR_MISMATCH)
+        {
+            printf("offset fwd ");
+            print_tenths((float)d.fwd_offset * (360.0f / (float)ANGLE_COUNTS));
+            printf(", bwd ");
+            print_tenths((float)d.bwd_offset * (360.0f / (float)ANGLE_COUNTS));
+            printf(" deg el (max diff %u)\n", (unsigned)CAL_OFFSET_TOL_DEG);
+        }
+    }
+
     calib_result_t r = calib_result();
     if (r.valid)
     {
         printf("pole pairs %lu, dir %+d, offset %u counts el = ", (unsigned long)r.pole_pairs, (int)r.dir,
                (unsigned)r.el_offset);
         print_tenths((float)r.el_offset * (360.0f / (float)ANGLE_COUNTS));
-        printf(" deg el (RAM only, not used by the motor yet)\n");
+        printf(" deg el (RAM only, lost on reset)\n");
     }
+}
+
+static void calib_print_curve(void)
+{
+    if (!calib_curve_ok())
+    {
+        printf("ERR no curve, run 'calib start' until done\n");
+        return;
+    }
+    const float deg_per_count = 360.0f / (float)ANGLE_COUNTS;
+    const uint32_t bins = 1UL << CAL_CURVE_BITS;
+    int32_t lo = INT32_MAX;
+    int32_t hi = INT32_MIN;
+    int32_t sum = 0;
+    uint32_t n = 0U;
+    printf("mech deg | enc error deg el | friction lag deg el\n");
+    for (uint32_t b = 0U; b < bins; b++)
+    {
+        int32_t err;
+        int32_t lag;
+        print_tenths((float)b * 360.0f / (float)bins);
+        if (!calib_curve(b, &err, &lag))
+        {
+            printf("\t-\n");
+            continue;
+        }
+        printf("\t");
+        print_tenths((float)err * deg_per_count);
+        printf("\t");
+        print_tenths((float)lag * deg_per_count);
+        printf("\n");
+        lo = err < lo ? err : lo;
+        hi = err > hi ? err : hi;
+        sum += err;
+        n++;
+    }
+    if (n == 0U)
+    {
+        return;
+    }
+    printf("error min ");
+    print_tenths((float)lo * deg_per_count);
+    printf(", max ");
+    print_tenths((float)hi * deg_per_count);
+    printf(", mean ");
+    print_tenths((float)sum / (float)n * deg_per_count);
+    printf(" deg el; peak-peak ");
+    print_tenths((float)(hi - lo) * deg_per_count / (float)MOTOR_POLE_PAIRS);
+    printf(" deg mech\n");
 }
 
 static void cmd_calib(int argc, char **argv)
@@ -810,7 +999,12 @@ static void cmd_calib(int argc, char **argv)
         }
         return;
     }
-    printf("usage: calib [start [mV]|stop]\n");
+    if (argc == 2 && strcmp(argv[1], "curve") == 0)
+    {
+        calib_print_curve();
+        return;
+    }
+    printf("usage: calib [start [mV]|stop|curve]\n");
 }
 
 /* 1. Split line into words: "led on" -> argv[0]="led", argv[1]="on", argc=2.

@@ -1,8 +1,10 @@
 #ifndef MOTOR_H
 #define MOTOR_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "status.h"
 
 typedef enum {
@@ -14,6 +16,11 @@ typedef enum {
     MOTOR_START_ENCODER,    // bad encoder frame
 } motor_start_t;
 
+typedef struct {
+    float id, iq; // [A] measured
+    float vd, vq; // [V] PI output
+} motor_dq_t;
+
 mod_status_t motor_init(void);
 motor_start_t motor_start(void); // MOE = 1 only if every check passes; refs start at 0
 void motor_stop(void);           // MOE = 0, DRV stays on, nothing latched
@@ -23,6 +30,18 @@ void motor_set_current_ref(float id, float iq); // [A], clamped to CUR_REF_MAX; 
 void motor_set_voltage(float vd, uint16_t theta_el); // vd clamped to CAL_VD_MAX; switches to voltage mode
 // open loop rotating field: the ISR advances theta by itself; speed clamped to SPIN_MAX_DEG_S, negative = backwards
 void motor_spin(float vd, int32_t deg_el_per_s);
+
+// encoder angle + calibrated offset, q voltage only, no PI; clamped to +-CAL_VD_MAX, negative = other way
+void motor_set_vq(float vq);
+// calibration result for the ISR; false (nothing changed) if pole_pairs != MOTOR_POLE_PAIRS or dir not +-1
+bool motor_set_angle(uint32_t pole_pairs, uint16_t offset, int8_t dir);
+bool motor_angle_ok(void); // false = current and vq modes output 0 V
+motor_dq_t motor_dq(void); // current mode only, filtered ~3 ms, for display
+
+// inductance test: LM_REPS x (vd at 0 deg, then 0 V), phase A recorded around each step and summed
+bool motor_decay_start(float vd); // false if MOE = 0 or already running; vd clamped to CAL_VD_MAX
+bool motor_decay_busy(void);      // false when done or stopped (trip, 'motor off')
+void motor_decay_result(float out[LM_LEN]); // [A] averaged, LM_PRE_SAMPLES before the step, then the decay
 
 // last good encoder angle [counts mech], updated by the ISR only while MOE = 1
 uint16_t motor_mech_angle(void);

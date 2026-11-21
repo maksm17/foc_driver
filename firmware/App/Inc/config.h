@@ -58,14 +58,17 @@
 #define TIM1_CLK_HZ 170000000.0f
 #define CTRL_TS_S   (2.0f * (float)PWM_ARR / TIM1_CLK_HZ) // control period = 1 PWM period = 50 us
 
-// Motor: placeholders until calibration (stage 8)
-#define MOTOR_POLE_PAIRS 20U   // LA8308, to confirm
-#define MOTOR_EL_OFFSET  0U    // [counts] encoder angle where d axis = phase A
-#define MOTOR_DIR        1     // +1 or -1: encoder counts with or against the motor
+// Motor LA8308 90 Kv (36N40P). Offset and direction come from 'calib' (RAM, until stored in Flash)
+#define MOTOR_POLE_PAIRS 20U    // 40 poles: datasheet and calib 2026-11-21
+#define MOTOR_R_PHASE    0.092f // [Ohm] per phase, two-point vd 400/500 mV 2026-11-21; datasheet 0.186 = phase to phase
+#define MOTOR_L_PHASE    37e-6f // [H] per phase (d axis), decay test at 350 mV / 2.8 A, tau 390..410 us 2026-11-21
 
-// Current loop: 0 = no voltage at all; set from measured R, L (stage 8-9)
-#define CUR_KP      0.0f  // [V/A]
-#define CUR_KI      0.0f  // [V/(A*s)]
+// Current loop: PI cancels the motor's L/R pole, what is left reacts like 1st order with 1/(2 pi CUR_BW_HZ)
+#define CUR_BW_HZ   1000.0f // ~f_isr / 20: faster fights the 1.5-period delay and rings
+#define CUR_KP      (MOTOR_L_PHASE * 6.2831853f * CUR_BW_HZ) // [V/A]       0.23
+#define CUR_KI      (MOTOR_R_PHASE * 6.2831853f * CUR_BW_HZ) // [V/(A*s)]   578
+#define CUR_V_LIMIT 1.0f  // [V] loop output cap for first tests: a wrong sign stays slow enough for CUR_TRIP_A
+#define CUR_FILT_SHIFT 6U // display filter of id/iq/vd/vq: 1/64 per ISR = ~3 ms
 #define CUR_MAX_MOD 0.95f // keep low-side FETs on long enough for the current sample
 #define CUR_REF_MAX 1.0f  // [A] |id_ref|, |iq_ref| limit for first tests
 
@@ -73,16 +76,27 @@
 #define CUR_TRIP_A       5.0f // [A] any phase; above noise spikes (~1.7 A), far below ADC limit (~41 A)
 #define CUR_TRIP_SAMPLES 2U   // in a row: one noise spike must not trip
 
-// Voltage mode (calibration): the supply limit does NOT limit phase current (1 A at 24 V = ~11 A in 0.2 Ohm)
-#define CAL_VD_MAX 0.5f // [V] ~2.5 A at R = 0.2 Ohm; start tests at 0.1..0.2 V
+// Voltage mode (calibration): the supply limit does NOT limit phase current
+#define CAL_VD_MAX 0.35f // [V] ~3 A at R = 0.092 Ohm (0.5 V gave 4.5 A, too close to CUR_TRIP_A)
 #define CAL_VD_DEFAULT_MV 200 // [mV] calib start without an argument
 #define SPIN_MAX_DEG_S 3600   // [deg el/s] open loop spin limit: 10 el turns/s = 30 rpm motor, back-EMF ~0.33 V < CAL_VD_MAX
 #define CAL_ALIGN_MS 500U // [ms] hold theta = 0 until the rotor stops swinging
-#define CAL_TURNS    5U    // electrical turns per direction
+#define CAL_TURNS    21U   // electrical turns per direction: 1 lead-in + 20 measured = 1 mech turn at 20 pole pairs, cogging lag cancels
 #define CAL_TURN_MS  1000U // [ms] per electrical turn: too fast = rotor slips poles, too slow = heat
 #define CAL_POLES_MIN 1U
 #define CAL_POLES_MAX 40U
 #define CAL_POLES_TOL 0.1f // |measured - nearest integer| allowed
+#define CAL_CURVE_BITS 6U // 2^6 = 64 bins per mechanical turn for the encoder error curve
+// Inductance: hold vd at 0 deg, then 0 V (50 % duty, NOT MOE = 0: the diodes would dump the current into VBUS)
+#define LM_HOLD_SAMPLES 64U  // 3.2 ms of vd before each decay: > 5 tau, current settled
+#define LM_PRE_SAMPLES  16U  // recorded before the step: starting current
+#define LM_LEN          64U  // recorded samples per decay (pre + 2.4 ms after; dead time ends the decay at ~2 tau)
+#define LM_REPS         64U  // decays averaged: noise 85 mA / 8 = ~11 mA, PC test +-5 % on tau
+#define LM_FIT_HI       0.9f // fit from 90 % of the start current...
+#define LM_FIT_LO       0.15f // ...down to 15 %, split into three equal windows
+#define LM_FIT_MIN_W    2U   // [samples] per window, fewer = decay too fast to measure
+#define LM_MIN_A        1.0f // [A] starting current needed for a usable decay
+#define LM_TIMEOUT_MS   600U // CLI waits at most this (test ~360 ms, watchdog fed while waiting)
 #define CAL_OFFSET_TOL_DEG 20U // [deg el] max forward/backward offset difference
 
 #define DRV_T_READY_MS     2U  // t_READY = 1 ms max (SLVSDJ3 7.6); HAL_Delay(n) waits n..n+1 ms

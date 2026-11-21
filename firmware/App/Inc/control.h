@@ -28,12 +28,14 @@ typedef struct {
     pi_t pi_d;
     pi_t pi_q;
     float max_mod; // 0..1, share of the max voltage we allow
+    float v_limit; // [V] extra absolute cap on |v|, for first tests
     foc_dq_t i;    // last measured current [A]
     foc_dq_t v;    // last output voltage [V]
 } cur_loop_t;
 
 void cur_loop_init(cur_loop_t *cl, float kp, float ki, float ts, float max_mod);
 void cur_loop_reset(cur_loop_t *cl);
+void cur_loop_set_vlimit(cur_loop_t *cl, float v_limit); // default: no extra cap
 foc_duty_t cur_loop_update(cur_loop_t *cl, const cur_in_t *in);
 
 #endif // CONTROL_H
