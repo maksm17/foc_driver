@@ -35,7 +35,8 @@ static volatile motor_mode_t mode;
 static volatile float id_ref;
 static volatile float iq_ref;
 static volatile float ol_vd;
-static volatile uint16_t ol_theta;
+static volatile uint32_t ol_phase; // full 2^32 = one electrical turn, wraps by itself
+static volatile uint32_t ol_step;  // added every ISR, two's complement = backwards
 static volatile uint16_t last_mech; // last good encoder angle, for the main loop
 static uint32_t overcur_in_row; // ISR only
 
@@ -100,7 +101,8 @@ static void motor_isr(void)
         cur_loop_reset(&loop); // clean start when switching back to current mode
         float s;
         float c;
-        cordic_sincos(ol_theta, &s, &c);
+        ol_phase += ol_step;
+        cordic_sincos((uint16_t)(ol_phase >> (32U - ENC_BITS)), &s, &c);
         foc_dq_t v = { .d = ol_vd, .q = 0.0f };
         foc_duty_t d = foc_svpwm(foc_inv_park(v, s, c), adc_to_vbus(adc_raw_vbus()));
         pwm_set_duty(d.a, d.b, d.c);
@@ -169,9 +171,25 @@ void motor_set_voltage(float vd, uint16_t theta_el)
     {
         vd = 0.0f;
     }
-    ol_theta = theta_el & ANGLE_MASK;
+    ol_step = 0U;
+    ol_phase = (uint32_t)(theta_el & ANGLE_MASK) << (32U - ENC_BITS);
     ol_vd = vd;
     mode = MODE_VOLTAGE;
+}
+
+void motor_spin(float vd, int32_t deg_el_per_s)
+{
+    if (deg_el_per_s > SPIN_MAX_DEG_S)
+    {
+        deg_el_per_s = SPIN_MAX_DEG_S;
+    }
+    if (deg_el_per_s < -SPIN_MAX_DEG_S)
+    {
+        deg_el_per_s = -SPIN_MAX_DEG_S;
+    }
+    motor_set_voltage(vd, (uint16_t)(ol_phase >> (32U - ENC_BITS))); // continue from the current angle, no jump
+    float step = (float)deg_el_per_s / 360.0f * 4294967296.0f * CTRL_TS_S;
+    ol_step = (uint32_t)(int32_t)step;
 }
 
 motor_start_t motor_start(void)

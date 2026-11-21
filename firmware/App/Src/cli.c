@@ -62,7 +62,7 @@ static const cli_cmd_t commands[] = {
     { "hang",   cmd_hang,   "endless loop, watchdog test (resets the board)" },
     { "bench",  cmd_bench,  "time math functions in CPU cycles" },
     { "enc",    cmd_enc,    "enc [scope]: read once | read every 1 ms until a key (for oscilloscope)" },
-    { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el>: open loop voltage" },
+    { "motor",  cmd_motor,  "motor on|off | motor vd <mV> <deg el> | motor spin <mV> <deg el/s>: open loop" },
     { "cur",    cmd_cur,    "cur [cal|stat]: phase currents; cal = offsets (drv on, MOE 0); stat = noise" },
     { "calib",  cmd_calib,  "calib [start [mV]|stop]: pole pairs, direction, offset (rotor must turn freely)" },
     { "pwm",    cmd_pwm,    "TIM1 registers: output switches and duty per phase" },
@@ -705,7 +705,28 @@ static void cmd_motor(int argc, char **argv)
                (long)lroundf(CAL_VD_MAX * 1000.0f));
         return;
     }
-    printf("usage: motor on|off | motor vd <mV> <deg el>\n");
+    if (argc == 4 && strcmp(argv[1], "spin") == 0)
+    {
+        char *end_v;
+        char *end_s;
+        long mv = strtol(argv[2], &end_v, 10);
+        long speed = strtol(argv[3], &end_s, 10);
+        if (*end_v != '\0' || *end_s != '\0' || end_v == argv[2] || end_s == argv[3] || mv < 0)
+        {
+            printf("usage: motor spin <mV >= 0> <deg el/s>\n");
+            return;
+        }
+        if (!pwm_outputs_enabled())
+        {
+            printf("ERR run 'motor on' first\n");
+            return;
+        }
+        motor_spin((float)mv / 1000.0f, (int32_t)speed);
+        printf("OK spin (max %d deg el/s, %ld mV), 'motor off' to stop\n", SPIN_MAX_DEG_S,
+               (long)lroundf(CAL_VD_MAX * 1000.0f));
+        return;
+    }
+    printf("usage: motor on|off | motor vd <mV> <deg el> | motor spin <mV> <deg el/s>\n");
 }
 
 static const char *const calib_state_names[] = {
