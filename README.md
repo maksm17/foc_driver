@@ -4,6 +4,8 @@ FOC driver for one brushless motor, made for quasi-direct-drive joints in legged
 
 > **Work in progress.** Rev 0.1 board, still being tested.
 
+![FOC driver rev 0.1](images/board.jpg)
+
 ## How it works
 
 Every 20 kHz cycle the firmware measures the three phase currents and the rotor angle (magnetic encoder), turns them into torque current **i_q** and field current **i_d**, and two PI controllers keep i_d = 0 and i_q at the target. The PI gains are set from the measured motor R and L (1 kHz bandwidth).
