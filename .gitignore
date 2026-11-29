@@ -1,0 +1,31 @@
+*-backups/
+*.lck
+~*.lck
+_autosave-*
+fp-info-cache
+*.kicad_prl
+*.bak
+.history/
+firmware/build/
+firmware/docs/
+firmware/*.md
+firmware/*.zip
+
+# KiCad leftovers
+_restore_backup*
+*-unsaved-export-*
+
+# editor / IDE settings
+.vscode/
+firmware/.settings/
+firmware/.clangd
+firmware/.mxproject
+
+# vendor datasheets (link them instead)
+firmware/datasheets/
+foc_driver/docs/*.pdf
+
+# host test binaries
+firmware/test/*
+!firmware/test/*.c
+!firmware/test/*.h
