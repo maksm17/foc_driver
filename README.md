@@ -20,7 +20,7 @@ Calibration (pole pairs, direction, angle offset, encoder error) runs automatica
 
 ## Hardware
 
-STM32G431 · DRV8323RS gate driver · 3× 1 mΩ shunts · MT6701 encoder · CAN FD · 6S LiPo · motor Eaglepower LA8308 + ~7:1 gearbox
+STM32G431 · DRV8323RS gate driver · 3× 1 mΩ shunts · MT6701 encoder · CAN FD · 6S LiPo · motor Eaglepower LA8308 + 6:1 gearbox
 
 ## Status
 
